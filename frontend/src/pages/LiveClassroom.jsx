@@ -630,6 +630,12 @@ function LiveClassroom() {
         // non-fatal
       }
 
+      if (recordedPreviewUrl) {
+        URL.revokeObjectURL(recordedPreviewUrl);
+      }
+      setRecordedBlob(null);
+      setRecordedPreviewUrl("");
+      setUploadProgress(0);
       setPublishedSuccess(true);
       toast.success("Recording published to course curriculum!");
     } catch (err) {
@@ -1078,67 +1084,89 @@ function LiveClassroom() {
               )}
             </div>
 
-            {recordedPreviewUrl && (
-              <video
-                src={recordedPreviewUrl}
-                controls
-                className="w-full max-w-2xl rounded-xl border border-gray-200 bg-black aspect-video"
-              />
-            )}
-
-            <form onSubmit={handlePublishRecording} className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-gray-600">Lecture Title in Course</label>
-                <input
-                  type="text"
-                  value={lectureTitle}
-                  onChange={(e) => setLectureTitle(e.target.value)}
-                  placeholder="e.g. [Recorded Live] React Hooks Masterclass"
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-sm"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-gray-600">
-                  {recordedBlob ? "Replace Recording File (Optional)" : "Select Recorded Video (.mp4 / .webm)"}
-                </label>
-                <input
-                  type="file"
-                  accept="video/*"
-                  onChange={handleFileSelect}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                />
-              </div>
-
-              <label className="flex items-center gap-2 text-xs font-semibold text-gray-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isPreviewFree}
-                  onChange={(e) => setIsPreviewFree(e.target.checked)}
-                />
-                Make this recorded lecture free preview
-              </label>
-
-              <div className="flex justify-end gap-3">
-                {publishedSuccess && (
+            {publishedSuccess ? (
+              <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-bold text-emerald-800">
+                    "{lectureTitle || session.title}" is now live in the course curriculum!
+                  </p>
+                  <p className="text-xs text-emerald-700">
+                    Students who missed the live session can watch it right away.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPublishedSuccess(false)}
+                    className="px-4 py-2 rounded-xl border border-emerald-300 text-xs font-bold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                  >
+                    Upload Another
+                  </button>
                   <button
                     type="button"
                     onClick={() => navigate(`/viewlecture/${session.courseId}`)}
-                    className="px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 cursor-pointer"
+                    className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
                   >
                     View in Course →
                   </button>
-                )}
-                <button
-                  type="submit"
-                  disabled={publishing || !recordedBlob}
-                  className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer flex items-center gap-2"
-                >
-                  <HiUpload className="w-4 h-4" />
-                  {publishing ? `Uploading... ${uploadProgress}%` : "Upload to Course Lectures"}
-                </button>
+                </div>
               </div>
-            </form>
+            ) : (
+              <>
+                {recordedPreviewUrl && (
+                  <video
+                    src={recordedPreviewUrl}
+                    controls
+                    className="w-full max-w-2xl rounded-xl border border-gray-200 bg-black aspect-video"
+                  />
+                )}
+
+                <form onSubmit={handlePublishRecording} className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-gray-600">Lecture Title in Course</label>
+                    <input
+                      type="text"
+                      value={lectureTitle}
+                      onChange={(e) => setLectureTitle(e.target.value)}
+                      placeholder="e.g. [Recorded Live] React Hooks Masterclass"
+                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-sm"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-gray-600">
+                      {recordedBlob ? "Replace Recording File (Optional)" : "Select Recorded Video (.mp4 / .webm)"}
+                    </label>
+                    <input
+                      type="file"
+                      accept="video/*"
+                      onChange={handleFileSelect}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs"
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-2 text-xs font-semibold text-gray-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isPreviewFree}
+                      onChange={(e) => setIsPreviewFree(e.target.checked)}
+                    />
+                    Make this recorded lecture free preview
+                  </label>
+
+                  <div className="flex justify-end gap-3">
+                    <button
+                      type="submit"
+                      disabled={publishing || !recordedBlob}
+                      className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer flex items-center gap-2"
+                    >
+                      <HiUpload className="w-4 h-4" />
+                      {publishing ? `Uploading... ${uploadProgress}%` : "Upload to Course Lectures"}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
           </div>
         )}
       </main>
