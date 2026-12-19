@@ -8,9 +8,9 @@ const ThemeContext = createContext({
 export const ThemeProvider = ({ children }) => {
   const [theme, setTheme] = useState(() => {
     try {
-      return localStorage.getItem("elite_theme") || "light";
+      return localStorage.getItem("elite_theme") || "dark";
     } catch {
-      return "light";
+      return "dark";
     }
   });
 
