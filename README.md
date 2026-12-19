@@ -17,7 +17,7 @@
 
 <br/>
 
-**[🌐 Live Demo](https://elitecoursesf.onrender.com)** · **[🐛 Report Bug](https://github.com/razaalikarimi/EliteCourses/issues)** · **[💡 Request Feature](https://github.com/razaalikarimi/EliteCourses/issues)**
+**[🌐 Live Demo](https://elitecourses.alirazakarimi.in/)** · **[🐛 Report Bug](https://github.com/razaalikarimi/EliteCourses/issues)** · **[💡 Request Feature](https://github.com/razaalikarimi/EliteCourses/issues)**
 
 </div>
 
@@ -481,7 +481,7 @@ Distributed under the MIT License. See `LICENSE` for more information.
 
 ## 👨‍💻 Author
 
-**Raza Ali Karimi**
+**Ali Raza Karimi**
 
 [![GitHub](https://img.shields.io/badge/GitHub-razaalikarimi-181717?style=for-the-badge&logo=github)](https://github.com/razaalikarimi)
 
