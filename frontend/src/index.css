@@ -39,7 +39,10 @@ button {
 }
 
 /* Global Dark Mode Surface & Typography Tokens (Charcoal IDE Palette) */
-html.dark .bg-white {
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/80 {
   background-color: #161b22 !important;
 }
 html.dark .bg-gray-50,
