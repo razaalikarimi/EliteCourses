@@ -19,9 +19,9 @@ export const LiveProvider = ({ children }) => {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const socketRef = useRef(null);
-  const prevUserIdRef = useRef(userData?._id);
   const navigate = useNavigate();
   const { userData } = useSelector((state) => state.user);
+  const prevUserIdRef = useRef(userData?._id);
 
   // Fetch active live classes for the logged-in user (enrolled courses / host only)
   useEffect(() => {
