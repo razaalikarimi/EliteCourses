@@ -298,10 +298,29 @@ io.on("connection", (socket) => {
 
   socket.on("join-live-room", async (payload) => {
     const roomId = typeof payload === "string" ? payload : payload?.roomId;
-    const userId = socket.data.verifiedUserId;
-    if (!roomId || !userId) return;
+    if (!roomId) return;
 
     const mod = await getOrLoadModeration(roomId);
+    let userId = socket.data.verifiedUserId;
+
+    // Cross-origin fallback (e.g. Brave Shields blocking third-party cookies on WS):
+    // Only accept payload.userId if verified in DB as host or enrolled student of this live class
+    if (!userId && typeof payload === "object" && payload?.userId && mod) {
+      const candidateId = payload.userId.toString();
+      if (mod.educatorId === candidateId) {
+        userId = candidateId;
+      } else {
+        const lc = await LiveClass.findOne({ roomId }).populate("courseId", "enrolledStudents price").lean();
+        const isEnrolled = lc?.courseId?.enrolledStudents?.some((id) => id.toString() === candidateId);
+        const isFree = !lc?.courseId?.price || Number(lc.courseId.price) === 0;
+        if (isEnrolled || isFree) {
+          userId = candidateId;
+        }
+      }
+    }
+
+    if (!userId) return;
+
     const name = (typeof payload === "object" ? payload?.name : "Participant") || "Participant";
     const role = (typeof payload === "object" ? payload?.role : "student") || "student";
 

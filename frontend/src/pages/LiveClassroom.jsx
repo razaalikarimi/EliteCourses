@@ -180,12 +180,25 @@ function LiveClassroom() {
   // Socket.IO + Native WebRTC Signaling
   useEffect(() => {
     if (!socket || !roomId || !session) return;
-    socket.emit("join-live-room", {
-      roomId,
-      userId: userData?._id,
-      name: userData?.name || "Participant",
-      role: userData?.role || "student",
-    });
+
+    const joinRoomAndSignal = () => {
+      socket.emit("join-live-room", {
+        roomId,
+        userId: userData?._id,
+        name: userData?.name || "Participant",
+        role: userData?.role || "student",
+      });
+      if (isHost && localStreamRef.current) {
+        socket.emit("webrtc-host-ready", { roomId });
+      } else if (!isHost && session.isLive) {
+        socket.emit("webrtc-student-ready", { roomId });
+      }
+    };
+
+    if (socket.connected) {
+      joinRoomAndSignal();
+    }
+    socket.on("connect", joinRoomAndSignal);
 
     const createOfferForStudent = async (studentSocketId) => {
       if (!localStreamRef.current) return;
@@ -330,11 +343,8 @@ function LiveClassroom() {
     socket.on("kicked-from-live", handleKicked);
     socket.on("live-class-ended", handleEnd);
 
-    if (!isHost && session.isLive) {
-      socket.emit("webrtc-student-ready", { roomId });
-    }
-
     return () => {
+      socket.off("connect", joinRoomAndSignal);
       socket.emit("leave-live-room", roomId);
       socket.off("webrtc-student-ready", handleStudentReady);
       socket.off("webrtc-host-ready", handleHostReady);

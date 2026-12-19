@@ -19,6 +19,7 @@ export const LiveProvider = ({ children }) => {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const socketRef = useRef(null);
+  const prevUserIdRef = useRef(userData?._id);
   const navigate = useNavigate();
   const { userData } = useSelector((state) => state.user);
 
@@ -56,11 +57,15 @@ export const LiveProvider = ({ children }) => {
     fetchActive();
   }, [userData?._id]);
 
-  // Re-authenticate socket handshake when user logs in/out so HttpOnly JWT cookie is verified
+  // Re-authenticate socket handshake ONLY when user actually logs in or logs out
   useEffect(() => {
-    if (socketRef.current) {
-      socketRef.current.disconnect();
-      socketRef.current.connect();
+    const currentId = userData?._id;
+    if (prevUserIdRef.current !== currentId) {
+      prevUserIdRef.current = currentId;
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current.connect();
+      }
     }
   }, [userData?._id]);
 
