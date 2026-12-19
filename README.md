@@ -23,29 +23,9 @@
 
 ---
 
-## 📸 Screenshots
-
-> The platform is fully responsive and supports both student and educator workflows.
-
-| Landing Page | Student Dashboard |
-|:---:|:---:|
-| ![Home](https://elitecoursesf.onrender.com/og-home.png) | ![Dashboard](https://elitecoursesf.onrender.com/og-dash.png) |
-
-| Course View | AI Search |
-|:---:|:---:|
-| ![Course](https://elitecoursesf.onrender.com/og-course.png) | ![AI](https://elitecoursesf.onrender.com/og-ai.png) |
-
-> 📹 **Demo Video** — watch the full walkthrough:
->
-> [![Demo Video](https://img.shields.io/badge/▶_Watch_Demo-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://elitecourses.alirazakarimi.in/)
-
----
-
 ## 🗺️ System Architecture
 
 The platform follows a standard **client-server architecture** with a REST API backend, a React SPA frontend, and third-party service integrations.
-
-![Architecture Diagram](https://raw.githubusercontent.com/razaalikarimi/EliteCourses/main/docs/architecture.png)
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
