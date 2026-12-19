@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import ai from "../assets/ai.png"
 import ai1 from "../assets/SearchAi.png"
 import { RiMicAiFill } from "react-icons/ri";
@@ -8,48 +8,133 @@ import { useNavigate } from 'react-router-dom';
 import start from "../assets/start.mp3"
 import { FaArrowLeftLong } from "react-icons/fa6";
 import Nav from '../components/Nav';
+import { toast } from 'react-toastify';
 
 function SearchWithAi() {
   const [input, setInput] = useState('');
   const [recommendations, setRecommendations] = useState([]);
-  const [listening, setListening] = useState(false)
+  const [listening, setListening] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [aiMessage, setAiMessage] = useState('');
+  const recognitionRef = useRef(null);
   const navigate = useNavigate();
-  const startSound = new Audio(start)
+
+  function buildSpokenSummary(query, courses) {
+    if (!courses || courses.length === 0) {
+      return `Sorry, I couldn't find any courses matching "${query}". Try searching for Web Development, AI, or Data Science.`;
+    }
+    if (courses.length === 1) {
+      const c = courses[0];
+      return `I found 1 course for your search: ${c.title}${c.category ? ` in ${c.category}` : ''}.`;
+    }
+    const topTitles = courses.slice(0, 2).map((c) => c.title).join(', and ');
+    return `I found ${courses.length} courses for your search, including ${topTitles}.`;
+  }
 
   function speak(message) {
-    let utterance = new SpeechSynthesisUtterance(message);
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(message);
     window.speechSynthesis.speak(utterance);
   }
 
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const recognition = SpeechRecognition ? new SpeechRecognition() : null;
-
-  const handleSearch = async () => {
-    if (!recognition) return;
-    setListening(true)
-    startSound.play()
-    recognition.start();
-    recognition.onresult = async (e) => {
-      const transcript = e.results[0][0].transcript.trim();
-      setInput(transcript);
-      await handleRecommendation(transcript);
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort();
+        } catch {
+          // ignore
+        }
+      }
     };
-  };
+  }, []);
 
   const handleRecommendation = async (query) => {
-    if (!query) return;
+    const trimmed = query?.trim();
+    if (!trimmed) return;
+    setLoading(true);
+    setSearched(true);
+    setErrorMsg('');
     try {
-      const result = await axios.post(`${serverUrl}/api/ai/search`, { input: query }, { withCredentials: true });
-      setRecommendations(result.data);
-      if(result.data.length > 0){
-        speak("These are the top courses I found for you")
-      } else {
-        speak("No courses found")
-      }
-      setListening(false)
+      const result = await axios.post(
+        `${serverUrl}/api/ai/search`,
+        { input: trimmed },
+        { withCredentials: true, timeout: 20000 }
+      );
+      const payload = result.data;
+      const data = Array.isArray(payload) ? payload : Array.isArray(payload?.courses) ? payload.courses : [];
+      const summary = (!Array.isArray(payload) && payload?.message) || buildSpokenSummary(trimmed, data);
+      setRecommendations(data);
+      setAiMessage(summary);
+      speak(summary);
     } catch (error) {
-      console.error(error);
-      setListening(false)
+      console.error("AI search error:", error);
+      const msg = error.response?.data?.message || "Search failed. Please try again.";
+      setErrorMsg(msg);
+      setAiMessage('');
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+      setListening(false);
+    }
+  };
+
+  const handleSearch = () => {
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      toast.error("Voice search is not supported in this browser. Please type your query.");
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognitionRef.current = recognition;
+
+    recognition.onresult = async (e) => {
+      const transcript = e.results?.[0]?.[0]?.transcript?.trim() || '';
+      setListening(false);
+      if (transcript) {
+        setInput(transcript);
+        await handleRecommendation(transcript);
+      }
+    };
+
+    recognition.onerror = (e) => {
+      setListening(false);
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        toast.error("Microphone permission denied. Please allow mic access or type your query.");
+      } else if (e.error === 'network') {
+        toast.error("Voice service unavailable in this browser (Brave blocks speech API). Please type your query.");
+      } else if (e.error !== 'aborted') {
+        toast.error("Could not hear clearly. Please try again or type your query.");
+      }
+    };
+
+    recognition.onend = () => {
+      setListening(false);
+    };
+
+    try {
+      setListening(true);
+      setErrorMsg('');
+      const startSound = new Audio(start);
+      startSound.play().catch(() => {});
+      recognition.start();
+    } catch (err) {
+      console.error("SpeechRecognition start error:", err);
+      setListening(false);
+      toast.error("Could not start voice search. Please type your query.");
     }
   };
 
@@ -87,31 +172,51 @@ function SearchWithAi() {
                 placeholder="What do you want to learn? (e.g. AI, MERN, Cloud...)"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && handleRecommendation(input)}
+                onKeyDown={(e) => e.key === 'Enter' && !loading && handleRecommendation(input)}
               />
             </div>
             <div className="flex items-center gap-2 pr-2">
               <button
+                type="button"
                 onClick={handleSearch}
-                className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-all ${
+                title={listening ? "Stop listening" : "Search by voice"}
+                className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${
                   listening ? 'bg-red-500 text-white animate-pulse' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                 }`}
               >
                 <RiMicAiFill size={24} />
               </button>
               <button
-                disabled={!input}
+                type="button"
+                disabled={!input.trim() || loading}
                 onClick={() => handleRecommendation(input)}
-                className="px-8 h-14 bg-blue-600 text-white rounded-2xl font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-100 disabled:opacity-50 disabled:shadow-none"
+                className="px-8 h-14 bg-blue-600 text-white rounded-2xl font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-100 disabled:opacity-50 disabled:shadow-none cursor-pointer"
               >
-                Search
+                {loading ? 'Searching...' : 'Search'}
               </button>
             </div>
           </div>
 
           {listening && (
             <div className="text-center animate-bounce">
-              <p className="text-blue-600 font-bold">Listening...</p>
+              <p className="text-blue-600 font-bold">Listening... (Click mic to stop)</p>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="text-center">
+              <p className="text-red-600 font-medium text-sm">{errorMsg}</p>
+            </div>
+          )}
+
+          {!loading && searched && !errorMsg && recommendations.length === 0 && (
+            <div className="text-center py-8 px-6 bg-white rounded-2xl border border-gray-100 shadow-sm space-y-2">
+              <p className="text-gray-800 font-semibold">
+                {aiMessage || `No courses found for "${input}"`}
+              </p>
+              {!aiMessage && (
+                <p className="text-gray-400 text-sm">Try another topic like Web Development, AI/ML, or Data Science.</p>
+              )}
             </div>
           )}
 
@@ -119,7 +224,12 @@ function SearchWithAi() {
             <div className="space-y-8 pt-8">
               <div className="flex items-center gap-3">
                 <img src={ai1} className="w-10 h-10 rounded-full" alt="AI" />
-                <h2 className="text-xl font-bold text-gray-900">AI Recommendations</h2>
+                <div>
+                  <h2 className="text-xl font-bold text-gray-900">AI Recommendations</h2>
+                  {aiMessage && (
+                    <p className="text-sm text-gray-500 mt-0.5">{aiMessage}</p>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

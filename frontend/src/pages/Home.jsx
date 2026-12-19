@@ -1,5 +1,7 @@
 import React from "react";
-import home from "../assets/home1.jpg";
+import crown from "../assets/crown.png";
+import studentBoy from "../assets/student-boy.png";
+import studentGirl from "../assets/student-girl.png";
 import Nav from "../components/Nav";
 import { SiViaplay } from "react-icons/si";
 import Logos from "../components/Logos";
@@ -22,7 +24,16 @@ function Home() {
       <header className="relative pt-24 pb-12 px-6 md:px-12 max-w-7xl mx-auto flex flex-col md:flex-row items-center gap-8">
         <div className="flex-1 space-y-4 text-center md:text-left">
           <h1 className="text-4xl md:text-5xl font-bold text-gray-900 leading-tight">
-            Learn new skills at <br /> 
+            <span className="relative inline-block">
+              <img
+                src={crown}
+                alt=""
+                aria-hidden="true"
+                className="w-8 md:w-10 h-auto absolute -top-5 -left-4 -rotate-12 pointer-events-none select-none"
+              />
+              Learn
+            </span>{" "}
+            new skills at <br />
             your own pace.
           </h1>
           <p className="text-lg text-gray-600 max-w-xl mx-auto md:mx-0">
@@ -51,11 +62,36 @@ function Home() {
           </div>
         </div>
         <div className="flex-1 w-full max-w-2xl">
-          <img
-            src={home}
-            className="w-full h-auto rounded-2xl shadow-xl shadow-blue-50/50 object-cover"
-            alt="Learning illustration"
-          />
+          <div className="relative grid grid-cols-2 gap-4 sm:gap-6 items-end pt-6 px-2">
+            {/* Soft background glow */}
+            <div className="absolute inset-x-8 top-6 bottom-4 bg-gradient-to-tr from-blue-100/50 via-indigo-50/40 to-emerald-100/50 rounded-full blur-3xl -z-10 pointer-events-none" />
+
+            {/* Student 1 card */}
+            <div className="relative bg-gradient-to-b from-blue-50 to-indigo-100/70 border border-blue-100/80 rounded-3xl pt-5 px-3 pb-0 shadow-lg flex flex-col items-center justify-end overflow-visible">
+              <div className="hidden sm:flex items-center gap-1.5 bg-white/95 backdrop-blur-sm border border-blue-100 shadow-sm rounded-full px-3 py-1 text-xs font-semibold text-blue-700 absolute -top-3 left-4">
+                <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
+                24/7 AI Tutor
+              </div>
+              <img
+                src={studentBoy}
+                alt="Student learning on laptop"
+                className="w-full max-w-[230px] h-auto object-contain drop-shadow-md"
+              />
+            </div>
+
+            {/* Student 2 card */}
+            <div className="relative bg-gradient-to-b from-emerald-50 to-teal-100/60 border border-emerald-100/80 rounded-3xl pt-5 px-3 pb-0 shadow-lg flex flex-col items-center justify-end sm:-translate-y-4 overflow-visible">
+              <img
+                src={studentGirl}
+                alt="Student studying comfortably with laptop"
+                className="w-full max-w-[250px] h-auto object-contain drop-shadow-md"
+              />
+              <div className="hidden sm:flex items-center gap-1.5 bg-white/95 backdrop-blur-sm border border-emerald-100 shadow-sm rounded-full px-3 py-1 text-xs font-semibold text-emerald-700 absolute -bottom-3 right-4">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                Self-paced Courses
+              </div>
+            </div>
+          </div>
         </div>
       </header>
 

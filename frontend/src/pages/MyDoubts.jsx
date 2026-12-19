@@ -6,6 +6,8 @@ import AppShell from "../components/AppShell"
 import { serverUrl } from "../App"
 import { setDoubts, setActiveDoubt, updateDoubt, addDoubt, removeDoubt } from "../redux/doubtSlice"
 import { toast } from "react-toastify"
+import { RiMicAiFill, RiVolumeUpFill, RiStopCircleLine } from "react-icons/ri"
+import { useSpeech } from "../customHooks/useSpeech"
 
 const statusConfig = {
   open:      { label: "Open",      color: "bg-blue-100 text-blue-700",   dot: "bg-blue-500"  },
@@ -80,6 +82,7 @@ const MyDoubts = () => {
   const [newDoubtInput, setNewDoubtInput] = useState("")
   const [newDoubtCourse, setNewDoubtCourse] = useState("")
   const [newDoubtLoading, setNewDoubtLoading] = useState(false)
+  const { listening, speaking, toggleListening, speak, stopSpeaking } = useSpeech()
 
   const handleDeleteDoubt = async (e, doubtId) => {
     e.stopPropagation()
@@ -324,7 +327,21 @@ const MyDoubts = () => {
                   <div className="space-y-4 text-left">
                     {/* Question input */}
                     <div className="flex flex-col gap-3">
-                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest">Your Question</label>
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest">Your Question</label>
+                        <button
+                          type="button"
+                          onClick={() => toggleListening((text) => setNewDoubtInput((prev) => (prev ? `${prev} ${text}` : text)))}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                            listening
+                              ? "bg-red-500 text-white animate-pulse"
+                              : "bg-violet-50 text-violet-700 hover:bg-violet-100"
+                          }`}
+                        >
+                          <RiMicAiFill size={14} />
+                          {listening ? "Listening... (Stop)" : "Speak"}
+                        </button>
+                      </div>
                       <textarea
                         value={newDoubtInput}
                         onChange={(e) => setNewDoubtInput(e.target.value)}
@@ -398,9 +415,22 @@ const MyDoubts = () => {
                       }`}
                     >
                       {reply.authorRole !== "student" && (
-                        <span className="text-[10px] font-bold text-slate-400 px-1">
-                          {reply.authorRole === "ai" ? "🤖 AI Tutor" : `🎓 ${reply.authorName} (Mentor)`}
-                        </span>
+                        <div className="flex items-center gap-2 px-1">
+                          <span className="text-[10px] font-bold text-slate-400">
+                            {reply.authorRole === "ai" ? "🤖 AI Tutor" : `🎓 ${reply.authorName} (Mentor)`}
+                          </span>
+                          {reply.authorRole === "ai" && (
+                            <button
+                              type="button"
+                              onClick={() => (speaking ? stopSpeaking() : speak(reply.message))}
+                              title={speaking ? "Stop reading" : "Listen to answer"}
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-violet-600 hover:text-violet-800 cursor-pointer"
+                            >
+                              {speaking ? <RiStopCircleLine size={13} /> : <RiVolumeUpFill size={13} />}
+                              {speaking ? "Stop" : "Listen"}
+                            </button>
+                          )}
+                        </div>
                       )}
                       <div
                         className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
@@ -458,14 +488,26 @@ const MyDoubts = () => {
 
                 {/* Follow-up Input at the Bottom */}
                 {activeDoubt.status !== "escalated" ? (
-                  <div className="p-4 border-t border-slate-100 flex gap-3 flex-shrink-0 bg-slate-50/50">
+                  <div className="p-4 border-t border-slate-100 flex gap-2.5 flex-shrink-0 bg-slate-50/50 items-center">
                     <input
                       value={followUpInput}
                       onChange={(e) => setFollowUpInput(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), handleFollowUp())}
-                      placeholder="Ask a follow-up question..."
+                      placeholder={listening ? "Listening..." : "Ask a follow-up question..."}
                       className="flex-1 px-4 py-3 bg-white border border-slate-200 rounded-2xl text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-violet-400 transition-all"
                     />
+                    <button
+                      type="button"
+                      onClick={() => toggleListening((text) => setFollowUpInput((prev) => (prev ? `${prev} ${text}` : text)))}
+                      title={listening ? "Stop listening" : "Speak follow-up"}
+                      className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 transition-all cursor-pointer ${
+                        listening
+                          ? "bg-red-500 text-white animate-pulse"
+                          : "bg-white border border-slate-200 text-slate-600 hover:bg-violet-50 hover:text-violet-700"
+                      }`}
+                    >
+                      <RiMicAiFill size={18} />
+                    </button>
                     <button
                       onClick={handleFollowUp}
                       disabled={!followUpInput.trim() || replyLoading}

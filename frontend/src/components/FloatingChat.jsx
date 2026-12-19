@@ -5,6 +5,8 @@ import axios from "axios"
 import { motion, AnimatePresence } from "framer-motion"
 import { serverUrl } from "../App"
 import { addDoubt, updateDoubt, setDoubts } from "../redux/doubtSlice"
+import { RiMicAiFill } from "react-icons/ri"
+import { useSpeech } from "../customHooks/useSpeech"
 
 // Renders message — detects all "Source: <url>" lines and shows styled clickable resource buttons
 const renderMessage = (text) => {
@@ -58,6 +60,7 @@ const FloatingChat = () => {
   const textareaRef = useRef(null)
   const dispatch = useDispatch()
   const { userData } = useSelector((state) => state.user)
+  const { listening, toggleListening } = useSpeech()
 
   useEffect(() => {
     if (messagesEndRef.current) {
@@ -257,6 +260,19 @@ const FloatingChat = () => {
                   </div>
 
                   <div className="flex-1 flex flex-col gap-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Your Question</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleListening((text) => setInput((prev) => (prev ? `${prev} ${text}` : text)))}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                          listening ? "bg-red-500 text-white animate-pulse" : "bg-violet-50 text-violet-700 hover:bg-violet-100"
+                        }`}
+                      >
+                        <RiMicAiFill size={13} />
+                        {listening ? "Listening..." : "Speak"}
+                      </button>
+                    </div>
                     <textarea
                       ref={textareaRef}
                       value={input}
@@ -371,14 +387,26 @@ const FloatingChat = () => {
 
                   {/* Follow-up input */}
                   {activeDoubt.status !== "escalated" && (
-                    <div className="p-3 border-t border-slate-50 flex-shrink-0 flex gap-2">
+                    <div className="p-3 border-t border-slate-50 flex-shrink-0 flex gap-2 items-center">
                       <input
                         value={followUpInput}
                         onChange={(e) => setFollowUpInput(e.target.value)}
                         onKeyDown={(e) => handleKeyDown(e, handleFollowUp)}
-                        placeholder="Ask a follow-up..."
+                        placeholder={listening ? "Listening..." : "Ask a follow-up..."}
                         className="flex-1 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-violet-400 transition-all"
                       />
+                      <button
+                        type="button"
+                        onClick={() => toggleListening((text) => setFollowUpInput((prev) => (prev ? `${prev} ${text}` : text)))}
+                        title={listening ? "Stop listening" : "Speak follow-up"}
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all flex-shrink-0 cursor-pointer ${
+                          listening
+                            ? "bg-red-500 text-white animate-pulse"
+                            : "bg-slate-100 text-slate-600 hover:bg-violet-50 hover:text-violet-700"
+                        }`}
+                      >
+                        <RiMicAiFill size={16} />
+                      </button>
                       <button
                         onClick={handleFollowUp}
                         disabled={!followUpInput.trim() || loading}
