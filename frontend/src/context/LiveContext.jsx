@@ -18,6 +18,7 @@ export const LiveProvider = ({ children }) => {
   const [activeLiveClasses, setActiveLiveClasses] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [socket, setSocket] = useState(null);
   const socketRef = useRef(null);
   const navigate = useNavigate();
   const { userData } = useSelector((state) => state.user);
@@ -70,19 +71,20 @@ export const LiveProvider = ({ children }) => {
   }, [userData?._id]);
 
   useEffect(() => {
-    const socket = io(serverUrl, {
+    const newSocket = io(serverUrl, {
       withCredentials: true,
       transports: ["websocket"],
     });
-    socketRef.current = socket;
+    socketRef.current = newSocket;
+    setSocket(newSocket);
 
-    socket.on("connect", () => {
+    newSocket.on("connect", () => {
       if (userData?._id) {
-        socket.emit("register-user", userData._id);
+        newSocket.emit("register-user", userData._id);
       }
     });
 
-    socket.on("live-class-started", (liveClass) => {
+    newSocket.on("live-class-started", (liveClass) => {
       if (!liveClass?.roomId) return;
       setActiveLiveClasses((prev) => [
         liveClass,
@@ -113,17 +115,18 @@ export const LiveProvider = ({ children }) => {
       );
     });
 
-    socket.on("live-class-ended", ({ roomId }) => {
+    newSocket.on("live-class-ended", ({ roomId }) => {
       if (!roomId) return;
       setActiveLiveClasses((prev) => prev.filter((item) => item.roomId !== roomId));
     });
 
-    socket.on("live-recording-published", ({ courseTitle, lectureTitle }) => {
+    newSocket.on("live-recording-published", ({ courseTitle, lectureTitle }) => {
       toast.success(`📹 New recorded class added to ${courseTitle}: ${lectureTitle}`);
     });
 
     return () => {
-      socket.disconnect();
+      newSocket.disconnect();
+      setSocket(null);
     };
   }, [navigate]);
 
@@ -136,7 +139,7 @@ export const LiveProvider = ({ children }) => {
         notifications,
         unreadCount,
         markAllRead,
-        socket: socketRef.current,
+        socket,
       }}
     >
       {children}
