@@ -47,13 +47,32 @@ html.dark .bg-slate-50 {
   background-color: #0b1120 !important;
 }
 html.dark .bg-slate-100\/90,
+html.dark .bg-slate-100,
 html.dark .bg-gray-100 {
   background-color: #1e293b !important;
 }
 html.dark .bg-blue-50\/30,
 html.dark .bg-blue-50\/50,
-html.dark .bg-indigo-50 {
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/50,
+html.dark .bg-amber-50\/50,
+html.dark .bg-amber-50,
+html.dark .bg-emerald-50,
+html.dark .bg-purple-50 {
   background-color: #1e293b !important;
+}
+html.dark .border-amber-100,
+html.dark .border-indigo-100 {
+  border-color: #334155 !important;
+}
+html.dark .text-amber-900 {
+  color: #fcd34d !important;
+}
+html.dark .text-amber-700 {
+  color: #fbbf24 !important;
+}
+html.dark .text-indigo-900 {
+  color: #c7d2fe !important;
 }
 html.dark .text-indigo-700 {
   color: #a5b4fc !important;
