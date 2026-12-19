@@ -20,8 +20,11 @@ import {
   HiUser,
   HiQuestionMarkCircle,
   HiExclamation,
+  HiMoon,
+  HiSun,
 } from 'react-icons/hi';
 import FloatingChat from './FloatingChat';
+import { useTheme } from '../context/ThemeContext';
 
 const AppShell = ({ children, noPadding = false }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -30,6 +33,7 @@ const AppShell = ({ children, noPadding = false }) => {
   const location = useLocation();
   const dispatch = useDispatch();
   const { userData } = useSelector((state) => state.user);
+  const { theme, toggleTheme } = useTheme();
 
   const navItems = [
     { id: 'home', icon: HiHome, label: 'Dashboard', path: '/' },
@@ -169,6 +173,15 @@ const AppShell = ({ children, noPadding = false }) => {
           </div>
 
           <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              aria-label="Toggle theme"
+              className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              {theme === "dark" ? <HiSun className="w-5 h-5 text-amber-400" /> : <HiMoon className="w-5 h-5" />}
+            </button>
             {userData?.role === 'educator' && (
               <button
                 onClick={() => navigate('/createcourses')}

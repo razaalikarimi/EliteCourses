@@ -1,5 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --primary: #2563eb;
@@ -9,6 +10,15 @@
   --text-main: #111827;
   --text-muted: #4b5563;
   --border-color: #e5e7eb;
+}
+
+html.dark {
+  --bg-main: #0b1120;
+  --bg-subtle: #111827;
+  --text-main: #f3f4f6;
+  --text-muted: #9ca3af;
+  --border-color: #1f2937;
+  color-scheme: dark;
 }
 
 * {
@@ -21,9 +31,51 @@ body {
   background-color: var(--bg-main);
   color: var(--text-main);
   line-height: 1.5;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 button {
   transition: all 0.2s ease;
 }
 
+/* Global Dark Mode Surface & Typography Tokens */
+html.dark .bg-white {
+  background-color: #111827 !important;
+}
+html.dark .bg-gray-50,
+html.dark .bg-slate-50 {
+  background-color: #0b1120 !important;
+}
+html.dark .bg-slate-100\/90,
+html.dark .bg-gray-100 {
+  background-color: #1e293b !important;
+}
+html.dark .text-gray-900,
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: #f8fafc !important;
+}
+html.dark .text-gray-700,
+html.dark .text-slate-700 {
+  color: #e2e8f0 !important;
+}
+html.dark .text-gray-600,
+html.dark .text-gray-500,
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-300\/80 {
+  border-color: #1f2937 !important;
+}
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}

@@ -10,6 +10,8 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import { useDispatch, useSelector } from "react-redux";
 import { setUserData } from "../redux/userSlice";
+import { HiMoon, HiSun } from "react-icons/hi";
+import { useTheme } from "../context/ThemeContext";
 
 function Nav() {
   let [showHam, setShowHam] = useState(false);
@@ -18,6 +20,7 @@ function Nav() {
   let location = useLocation();
   let dispatch = useDispatch();
   let { userData } = useSelector((state) => state.user);
+  const { theme, toggleTheme } = useTheme();
 
   const handleLogout = async () => {
     try {
@@ -95,6 +98,15 @@ function Nav() {
       </div>
 
       <div className="flex items-center gap-4">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          aria-label="Toggle theme"
+          className="w-10 h-10 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 flex items-center justify-center text-gray-600 dark:text-amber-400 hover:bg-gray-50 cursor-pointer shadow-xs"
+        >
+          {theme === "dark" ? <HiSun size={18} /> : <HiMoon size={18} />}
+        </button>
         {!userData ? (
           <div className="flex items-center gap-3">
             {!isLoginPage && (
