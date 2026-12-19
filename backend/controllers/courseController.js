@@ -1,6 +1,5 @@
 import uploadOnCloudinary from "../configs/cloudinary.js";
 import { v2 as cloudinary } from "cloudinary";
-import { Readable } from "stream";
 import Course from "../models/courseModel.js";
 import Lecture from "../models/lectureModel.js";
 import User from "../models/userModel.js";
@@ -319,26 +318,15 @@ export const getLectureNotes = async (req, res) => {
         }
       }
 
+      const isDownload = req.query.download === "1";
       fetchUrl = cloudinary.utils.private_download_url(publicId, format, {
         resource_type: resourceType,
         type: "upload",
+        attachment: isDownload,
       });
     }
 
-    const upstream = await fetch(fetchUrl);
-    if (!upstream.ok || !upstream.body) {
-      return res.status(upstream.status || 502).json({ message: "Unable to load lecture notes" });
-    }
-
-    const rawFileName = (lecture.notesName || `${lecture.lectureTitle || "lecture-notes"}.pdf`).replace(/["\r\n]/g, "");
-    const isDownload = req.query.download === "1";
-    const isPdf = rawFileName.toLowerCase().endsWith(".pdf") || lecture.notesUrl.toLowerCase().includes(".pdf");
-    const contentType = upstream.headers.get("content-type") || (isPdf ? "application/pdf" : "application/octet-stream");
-
-    res.setHeader("Content-Type", isPdf ? "application/pdf" : contentType);
-    res.setHeader("Content-Disposition", `${isDownload ? "attachment" : "inline"}; filename="${rawFileName}"`);
-    res.setHeader("Cache-Control", "private, max-age=300");
-    // Allow frontend origin to embed PDF notes in an iframe
+    // Allow frontend origin to frame the redirect response, then redirect directly to Cloudinary
     res.removeHeader("X-Frame-Options");
     const allowedFrameAncestors = [
       "'self'",
@@ -349,8 +337,7 @@ export const getLectureNotes = async (req, res) => {
       .filter(Boolean)
       .join(" ");
     res.setHeader("Content-Security-Policy", `default-src 'self'; frame-ancestors ${allowedFrameAncestors}`);
-
-    Readable.fromWeb(upstream.body).pipe(res);
+    return res.redirect(302, fetchUrl);
   } catch (error) {
     console.error("getLectureNotes error:", error);
     return res.status(500).json({ message: "Failed to fetch lecture notes" });
