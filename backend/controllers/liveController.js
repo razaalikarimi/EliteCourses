@@ -1,6 +1,37 @@
 import LiveClass from "../models/liveClassModel.js";
 import Course from "../models/courseModel.js";
+import Lecture from "../models/lectureModel.js";
 import User from "../models/userModel.js";
+import uploadOnCloudinary from "../configs/cloudinary.js";
+import nodemailer from "nodemailer";
+
+const sendLiveAlertEmails = async (students, educatorName, courseTitle, sessionTitle) => {
+  if (!process.env.EMAIL || !process.env.EMAIL_PASS || !students?.length) return;
+  try {
+    const transporter = nodemailer.createTransport({
+      service: "Gmail",
+      port: 465,
+      secure: true,
+      auth: { user: process.env.EMAIL, pass: process.env.EMAIL_PASS },
+    });
+    const emails = students.map((s) => s.email).filter(Boolean);
+    if (emails.length === 0) return;
+
+    await transporter.sendMail({
+      from: `"EliteCourses Live" <${process.env.EMAIL}>`,
+      bcc: emails,
+      subject: `🔴 LIVE NOW: ${courseTitle} — ${sessionTitle}`,
+      html: `<div style="font-family:sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
+        <span style="display:inline-block;padding:4px 10px;background:#dc2626;color:#fff;border-radius:999px;font-size:11px;font-weight:bold;">LIVE NOW</span>
+        <h2 style="margin:12px 0 6px;color:#111827;">${sessionTitle}</h2>
+        <p style="color:#4b5563;font-size:14px;"><strong>${educatorName}</strong> just started a live class for <strong>${courseTitle}</strong>.</p>
+        <p style="color:#6b7280;font-size:13px;">Open EliteCourses and click the Live Notification banner to join right now!</p>
+      </div>`,
+    });
+  } catch (err) {
+    console.error("Live email alert error:", err?.message || err);
+  }
+};
 
 export const startLiveClass = async (req, res) => {
   try {
@@ -23,7 +54,6 @@ export const startLiveClass = async (req, res) => {
       return res.status(404).json({ message: "Course not found" });
     }
 
-    // End any previous live session for this same course so only one is active
     await LiveClass.updateMany(
       { courseId, isLive: true },
       { $set: { isLive: false, endedAt: new Date() } }
@@ -43,6 +73,14 @@ export const startLiveClass = async (req, res) => {
     const io = req.app.get("io");
     if (io) {
       io.emit("live-class-started", liveClass);
+    }
+
+    // Fire-and-forget email notifications to enrolled students
+    if (course.enrolledStudents?.length > 0) {
+      User.find({ _id: { $in: course.enrolledStudents } })
+        .select("email name")
+        .then((students) => sendLiveAlertEmails(students, educator.name, course.title, title.trim()))
+        .catch(() => {});
     }
 
     return res.status(201).json({ liveClass });
@@ -97,9 +135,81 @@ export const getLiveClassByRoom = async (req, res) => {
     if (!liveClass) {
       return res.status(404).json({ message: "Live session not found" });
     }
+
+    const course = await Course.findById(liveClass.courseId).select("enrolledStudents price creator");
+    const isHost = liveClass.educatorId.toString() === req.userId;
+    const isEnrolled = course?.enrolledStudents?.some((id) => id.toString() === req.userId);
+    const isFree = !course?.price || Number(course.price) === 0;
+
+    if (!isHost && !isEnrolled && !isFree) {
+      return res.status(403).json({
+        message: "Please enroll in this course to attend the live class.",
+        courseId: liveClass.courseId,
+      });
+    }
+
     return res.status(200).json({ liveClass });
   } catch (error) {
     console.error("getLiveClassByRoom error:", error);
     return res.status(500).json({ message: "Failed to load live session" });
+  }
+};
+
+export const publishLiveRecording = async (req, res) => {
+  try {
+    const { roomId } = req.params;
+    const { lectureTitle, isPreviewFree } = req.body;
+
+    const liveClass = await LiveClass.findOne({ roomId });
+    if (!liveClass) {
+      return res.status(404).json({ message: "Live session not found" });
+    }
+
+    if (liveClass.educatorId.toString() !== req.userId) {
+      return res.status(403).json({ message: "Only the host educator can publish the recording" });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ message: "Recording video file is required" });
+    }
+
+    const videoUrl = await uploadOnCloudinary(req.file.path);
+    if (!videoUrl) {
+      return res.status(500).json({ message: "Failed to upload recording to Cloudinary" });
+    }
+
+    const finalTitle = lectureTitle?.trim() || `[Recorded Live] ${liveClass.title}`;
+    const lecture = await Lecture.create({
+      lectureTitle: finalTitle,
+      videoUrl,
+      isPreviewFree: isPreviewFree === "true" || isPreviewFree === true,
+    });
+
+    const course = await Course.findById(liveClass.courseId);
+    if (course) {
+      course.lectures.push(lecture._id);
+      await course.save();
+    }
+
+    liveClass.recordingUrl = videoUrl;
+    await liveClass.save();
+
+    const io = req.app.get("io");
+    if (io) {
+      io.emit("live-recording-published", {
+        courseId: liveClass.courseId,
+        courseTitle: liveClass.courseTitle,
+        lectureTitle: finalTitle,
+      });
+    }
+
+    return res.status(201).json({
+      message: "Recording uploaded and added to course curriculum!",
+      lecture,
+      videoUrl,
+    });
+  } catch (error) {
+    console.error("publishLiveRecording error:", error);
+    return res.status(500).json({ message: "Failed to publish recording" });
   }
 };

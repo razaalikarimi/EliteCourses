@@ -87,6 +87,10 @@ export const LiveProvider = ({ children }) => {
       setActiveLiveClasses((prev) => prev.filter((item) => item.roomId !== roomId));
     });
 
+    socket.on("live-recording-published", ({ courseTitle, lectureTitle }) => {
+      toast.success(`📹 New recorded class added to ${courseTitle}: ${lectureTitle}`);
+    });
+
     return () => {
       socket.disconnect();
     };

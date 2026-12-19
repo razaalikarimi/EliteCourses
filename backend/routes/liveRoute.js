@@ -1,17 +1,20 @@
 import express from "express";
 import isAuth from "../middlewares/isAuth.js";
+import upload from "../middlewares/multer.js";
 import {
   startLiveClass,
   endLiveClass,
   getActiveLiveClasses,
   getLiveClassByRoom,
+  publishLiveRecording,
 } from "../controllers/liveController.js";
 
 const liveRouter = express.Router();
 
 liveRouter.get("/active", getActiveLiveClasses);
-liveRouter.get("/room/:roomId", getLiveClassByRoom);
+liveRouter.get("/room/:roomId", isAuth, getLiveClassByRoom);
 liveRouter.post("/start", isAuth, startLiveClass);
 liveRouter.post("/end/:roomId", isAuth, endLiveClass);
+liveRouter.post("/publish/:roomId", isAuth, upload.single("video"), publishLiveRecording);
 
 export default liveRouter;

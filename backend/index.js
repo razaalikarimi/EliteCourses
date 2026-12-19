@@ -199,12 +199,32 @@ const io = new Server(server, {
 app.set("io", io);
 
 io.on("connection", (socket) => {
+  const emitRoomCount = (roomId) => {
+    const count = io.sockets.adapter.rooms.get(roomId)?.size || 0;
+    io.to(roomId).emit("room-participants", { roomId, count });
+  };
+
   socket.on("join-live-room", (roomId) => {
-    if (roomId) socket.join(roomId);
+    if (!roomId) return;
+    socket.join(roomId);
+    socket.data.liveRoomId = roomId;
+    emitRoomCount(roomId);
   });
 
   socket.on("leave-live-room", (roomId) => {
-    if (roomId) socket.leave(roomId);
+    if (!roomId) return;
+    socket.leave(roomId);
+    emitRoomCount(roomId);
+  });
+
+  socket.on("raise-hand", ({ roomId, userId, studentName }) => {
+    if (!roomId || !studentName) return;
+    io.to(roomId).emit("hand-raised", { userId, studentName, raisedAt: new Date().toISOString() });
+  });
+
+  socket.on("clear-hand", ({ roomId, userId }) => {
+    if (!roomId) return;
+    io.to(roomId).emit("hand-cleared", { userId });
   });
 
   socket.on("live-chat-message", ({ roomId, senderName, senderRole, message }) => {
@@ -215,6 +235,12 @@ io.on("connection", (socket) => {
       message: message.trim(),
       createdAt: new Date().toISOString(),
     });
+  });
+
+  socket.on("disconnect", () => {
+    if (socket.data?.liveRoomId) {
+      emitRoomCount(socket.data.liveRoomId);
+    }
   });
 });
 

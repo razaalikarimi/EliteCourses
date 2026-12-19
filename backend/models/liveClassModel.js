@@ -33,6 +33,10 @@ const liveClassSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    recordingUrl: {
+      type: String,
+      default: "",
+    },
     startedAt: {
       type: Date,
       default: Date.now,

@@ -4,7 +4,16 @@ import { useSelector } from "react-redux";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { FaArrowLeftLong } from "react-icons/fa6";
-import { HiPaperAirplane, HiVideoCamera, HiStop } from "react-icons/hi";
+import {
+  HiPaperAirplane,
+  HiVideoCamera,
+  HiStop,
+  HiUsers,
+  HiHand,
+  HiUpload,
+  HiLockClosed,
+  HiCheckCircle,
+} from "react-icons/hi";
 import Nav from "../components/Nav";
 import { serverUrl } from "../App";
 import { useLive } from "../context/LiveContext";
@@ -17,18 +26,60 @@ function LiveClassroom() {
 
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [accessDenied, setAccessDenied] = useState(null); // { type: 'auth' | 'enroll', courseId, message }
   const [ending, setEnding] = useState(false);
+
+  // Real-time classroom state
+  const [viewerCount, setViewerCount] = useState(1);
+  const [raisedHands, setRaisedHands] = useState([]);
+  const [handRaisedByMe, setHandRaisedByMe] = useState(false);
   const [messages, setMessages] = useState([]);
   const [chatInput, setChatInput] = useState("");
   const chatEndRef = useRef(null);
 
+  // Recording & Publish-to-Course state
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [recordedBlob, setRecordedBlob] = useState(null);
+  const [recordedPreviewUrl, setRecordedPreviewUrl] = useState("");
+  const [lectureTitle, setLectureTitle] = useState("");
+  const [isPreviewFree, setIsPreviewFree] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishedSuccess, setPublishedSuccess] = useState(false);
+
+  const mediaRecorderRef = useRef(null);
+  const recordedChunksRef = useRef([]);
+  const recordStreamRef = useRef(null);
+  const recordTimerRef = useRef(null);
+
   useEffect(() => {
     const fetchSession = async () => {
       try {
-        const res = await axios.get(`${serverUrl}/api/live/room/${roomId}`);
-        setSession(res.data?.liveClass || null);
-      } catch {
-        setSession(null);
+        const res = await axios.get(`${serverUrl}/api/live/room/${roomId}`, {
+          withCredentials: true,
+        });
+        const lc = res.data?.liveClass || null;
+        setSession(lc);
+        if (lc?.title) {
+          setLectureTitle(`[Recorded Live] ${lc.title}`);
+        }
+        setAccessDenied(null);
+      } catch (err) {
+        const status = err.response?.status;
+        if (status === 401) {
+          setAccessDenied({
+            type: "auth",
+            message: "Please log in to join this live class.",
+          });
+        } else if (status === 403) {
+          setAccessDenied({
+            type: "enroll",
+            courseId: err.response?.data?.courseId,
+            message: err.response?.data?.message || "Please enroll in this course to attend the live class.",
+          });
+        } else {
+          setSession(null);
+        }
       } finally {
         setLoading(false);
       }
@@ -37,11 +88,19 @@ function LiveClassroom() {
   }, [roomId]);
 
   useEffect(() => {
-    if (!socket || !roomId) return;
+    if (!socket || !roomId || !session) return;
     socket.emit("join-live-room", roomId);
 
-    const handleMsg = (msg) => {
-      setMessages((prev) => [...prev, msg]);
+    const handleMsg = (msg) => setMessages((prev) => [...prev, msg]);
+    const handleCount = (payload) => {
+      if (payload?.roomId === roomId) setViewerCount(payload.count || 1);
+    };
+    const handleHandRaised = (hand) => {
+      setRaisedHands((prev) => [hand, ...prev.filter((h) => h.userId !== hand.userId)]);
+    };
+    const handleHandCleared = ({ userId }) => {
+      setRaisedHands((prev) => prev.filter((h) => h.userId !== userId));
+      if (userId === userData?._id) setHandRaisedByMe(false);
     };
     const handleEnd = (payload) => {
       if (payload?.roomId === roomId) {
@@ -51,18 +110,33 @@ function LiveClassroom() {
     };
 
     socket.on("live-chat-message", handleMsg);
+    socket.on("room-participants", handleCount);
+    socket.on("hand-raised", handleHandRaised);
+    socket.on("hand-cleared", handleHandCleared);
     socket.on("live-class-ended", handleEnd);
 
     return () => {
       socket.emit("leave-live-room", roomId);
       socket.off("live-chat-message", handleMsg);
+      socket.off("room-participants", handleCount);
+      socket.off("hand-raised", handleHandRaised);
+      socket.off("hand-cleared", handleHandCleared);
       socket.off("live-class-ended", handleEnd);
     };
-  }, [socket, roomId]);
+  }, [socket, roomId, session, userData?._id]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
+
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      if (recordStreamRef.current) {
+        recordStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
 
   const sendChat = (e) => {
     e?.preventDefault();
@@ -76,17 +150,133 @@ function LiveClassroom() {
     setChatInput("");
   };
 
+  const handleToggleHand = () => {
+    if (!socket || !userData?._id) return;
+    if (handRaisedByMe) {
+      socket.emit("clear-hand", { roomId, userId: userData._id });
+      setHandRaisedByMe(false);
+    } else {
+      socket.emit("raise-hand", {
+        roomId,
+        userId: userData._id,
+        studentName: userData.name || "Student",
+      });
+      setHandRaisedByMe(true);
+      toast.info("Hand raised! The host has been notified.");
+    }
+  };
+
+  const handleStartRecording = async () => {
+    try {
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: true,
+      });
+
+      recordedChunksRef.current = [];
+      recordStreamRef.current = displayStream;
+
+      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+        ? "video/webm;codecs=vp9"
+        : "video/webm";
+      const recorder = new MediaRecorder(displayStream, { mimeType });
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          recordedChunksRef.current.push(e.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const blob = new Blob(recordedChunksRef.current, { type: "video/webm" });
+        setRecordedBlob(blob);
+        setRecordedPreviewUrl(URL.createObjectURL(blob));
+        setIsRecording(false);
+        if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+        displayStream.getTracks().forEach((t) => t.stop());
+        toast.success("Recording saved! You can now upload it to the course.");
+      };
+
+      // Handle user clicking browser "Stop sharing" button
+      displayStream.getVideoTracks()[0].onended = () => {
+        if (recorder.state !== "inactive") recorder.stop();
+      };
+
+      recorder.start(1000);
+      setIsRecording(true);
+      setRecordSeconds(0);
+      recordTimerRef.current = setInterval(() => {
+        setRecordSeconds((s) => s + 1);
+      }, 1000);
+      toast.success("Recording started! Share this tab/screen to capture the class.");
+    } catch {
+      toast.error("Screen recording permission cancelled or unsupported.");
+    }
+  };
+
+  const handleStopRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
   const handleEndLive = async () => {
+    if (isRecording) {
+      handleStopRecording();
+    }
     setEnding(true);
     try {
       await axios.post(`${serverUrl}/api/live/end/${roomId}`, {}, { withCredentials: true });
-      toast.success("Live class ended");
-      navigate("/dashboard");
+      setSession((prev) => (prev ? { ...prev, isLive: false } : prev));
+      toast.success("Live class ended. Upload your recording below so missed students can watch!");
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to end live class");
     } finally {
       setEnding(false);
     }
+  };
+
+  const handleFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setRecordedBlob(file);
+    setRecordedPreviewUrl(URL.createObjectURL(file));
+    setPublishedSuccess(false);
+  };
+
+  const handlePublishRecording = async (e) => {
+    e.preventDefault();
+    if (!recordedBlob) {
+      return toast.error("Please record or select a video file first.");
+    }
+    setPublishing(true);
+    try {
+      const formData = new FormData();
+      const fileName = recordedBlob.name || `${roomId}.webm`;
+      formData.append("video", recordedBlob, fileName);
+      formData.append("lectureTitle", lectureTitle.trim() || `[Recorded Live] ${session.title}`);
+      formData.append("isPreviewFree", String(isPreviewFree));
+
+      await axios.post(`${serverUrl}/api/live/publish/${roomId}`, formData, {
+        withCredentials: true,
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 180000,
+      });
+
+      setPublishedSuccess(true);
+      toast.success("Recording published to course curriculum!");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to upload recording");
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const formatDuration = (secs) => {
+    const m = String(Math.floor(secs / 60)).padStart(2, "0");
+    const s = String(secs % 60).padStart(2, "0");
+    return `${m}:${s}`;
   };
 
   const isHost = userData?._id && session?.educatorId && userData._id === session.educatorId;
@@ -99,6 +289,36 @@ function LiveClassroom() {
         <Nav />
         <div className="flex-1 flex items-center justify-center pt-20">
           <div className="w-10 h-10 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
+        </div>
+      </div>
+    );
+  }
+
+  if (accessDenied) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex flex-col">
+        <Nav />
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 pt-20 px-6 text-center max-w-md mx-auto">
+          <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <HiLockClosed className="w-8 h-8" />
+          </div>
+          <h2 className="text-2xl font-bold text-gray-900">Access Restricted</h2>
+          <p className="text-sm text-gray-500">{accessDenied.message}</p>
+          {accessDenied.type === "auth" ? (
+            <button
+              onClick={() => navigate("/login")}
+              className="px-6 py-2.5 bg-blue-600 text-white rounded-xl font-bold text-sm cursor-pointer"
+            >
+              Log In to Join →
+            </button>
+          ) : (
+            <button
+              onClick={() => navigate(accessDenied.courseId ? `/viewcourse/${accessDenied.courseId}` : "/allcourses")}
+              className="px-6 py-2.5 bg-blue-600 text-white rounded-xl font-bold text-sm cursor-pointer"
+            >
+              View Course & Enroll →
+            </button>
+          )}
         </div>
       </div>
     );
@@ -127,7 +347,7 @@ function LiveClassroom() {
       <Nav />
 
       <main className="flex-1 max-w-7xl mx-auto w-full pt-24 pb-10 px-4 md:px-8 space-y-5">
-        {/* Top Session Header */}
+        {/* Top Session Header & Live Controls */}
         <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
           <div className="flex items-center gap-4">
             <button
@@ -137,9 +357,9 @@ function LiveClassroom() {
               <FaArrowLeftLong />
             </button>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {session.isLive ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-extrabold uppercase tracking-wider">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-wider">
                     <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                     LIVE
                   </span>
@@ -148,6 +368,10 @@ function LiveClassroom() {
                     Ended
                   </span>
                 )}
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-600 text-[11px] font-bold">
+                  <HiUsers className="w-3.5 h-3.5" />
+                  {viewerCount} in room
+                </span>
                 <span className="text-xs font-bold text-blue-600">{session.courseTitle}</span>
               </div>
               <h1 className="text-lg md:text-xl font-bold text-gray-900 mt-0.5">{session.title}</h1>
@@ -155,21 +379,76 @@ function LiveClassroom() {
             </div>
           </div>
 
-          {isHost && session.isLive && (
-            <button
-              onClick={handleEndLive}
-              disabled={ending}
-              className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-50"
-            >
-              <HiStop className="w-4 h-4" />
-              {ending ? "Ending..." : "End Live Class"}
-            </button>
-          )}
+          {/* Action Controls */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {!isHost && session.isLive && (
+              <button
+                onClick={handleToggleHand}
+                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
+                  handRaisedByMe
+                    ? "bg-amber-500 text-white"
+                    : "bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100"
+                }`}
+              >
+                <HiHand className="w-4 h-4" />
+                {handRaisedByMe ? "Lower Hand" : "Raise Hand"}
+              </button>
+            )}
+
+            {isHost && session.isLive && (
+              <>
+                {!isRecording ? (
+                  <button
+                    onClick={handleStartRecording}
+                    className="px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold text-xs flex items-center gap-2 cursor-pointer"
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
+                    Record Class
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleStopRecording}
+                    className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-2 cursor-pointer animate-pulse"
+                  >
+                    <HiStop className="w-4 h-4" />
+                    Stop Recording ({formatDuration(recordSeconds)})
+                  </button>
+                )}
+
+                <button
+                  onClick={handleEndLive}
+                  disabled={ending}
+                  className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-50"
+                >
+                  <HiStop className="w-4 h-4" />
+                  {ending ? "Ending..." : "End Live Class"}
+                </button>
+              </>
+            )}
+          </div>
         </div>
+
+        {/* Host Raised Hands Bar */}
+        {isHost && raisedHands.length > 0 && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-amber-800 flex items-center gap-1.5 mr-2">
+              <HiHand className="w-4 h-4" /> Raised Hands ({raisedHands.length}):
+            </span>
+            {raisedHands.map((h) => (
+              <button
+                key={h.userId}
+                onClick={() => socket?.emit("clear-hand", { roomId, userId: h.userId })}
+                title="Click to acknowledge & clear"
+                className="px-3 py-1 rounded-full bg-white border border-amber-300 text-xs font-bold text-amber-900 hover:bg-amber-100 cursor-pointer"
+              >
+                {h.studentName} ✓
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Video + Live Chat Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Live Video Frame */}
           <div className="lg:col-span-2 bg-black rounded-2xl overflow-hidden border border-gray-200 shadow-lg aspect-video">
             {session.isLive ? (
               <iframe
@@ -182,7 +461,16 @@ function LiveClassroom() {
               <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-2 p-6 text-center">
                 <HiVideoCamera className="w-12 h-12 opacity-40" />
                 <p className="font-bold text-white">This live class has ended</p>
-                <p className="text-xs">Thank you for attending!</p>
+                {session.recordingUrl ? (
+                  <button
+                    onClick={() => navigate(`/viewlecture/${session.courseId}`)}
+                    className="mt-2 px-5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Watch Recorded Lecture →
+                  </button>
+                ) : (
+                  <p className="text-xs">The recording will be available in the course curriculum soon.</p>
+                )}
               </div>
             )}
           </div>
@@ -234,6 +522,91 @@ function LiveClassroom() {
             </form>
           </div>
         </div>
+
+        {/* Post-Class Recording Uploader for Host Educator */}
+        {isHost && (!session.isLive || recordedBlob) && (
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                  <HiUpload className="text-blue-600" />
+                  Publish Recorded Class to Course
+                </h2>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Upload this session recording to <strong>{session.courseTitle}</strong> so students who missed the live class can watch it anytime.
+                </p>
+              </div>
+              {publishedSuccess && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">
+                  <HiCheckCircle className="w-4 h-4" />
+                  Published to Course!
+                </span>
+              )}
+            </div>
+
+            {recordedPreviewUrl && (
+              <video
+                src={recordedPreviewUrl}
+                controls
+                className="w-full max-w-2xl rounded-xl border border-gray-200 bg-black aspect-video"
+              />
+            )}
+
+            <form onSubmit={handlePublishRecording} className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-gray-600">Lecture Title in Course</label>
+                <input
+                  type="text"
+                  value={lectureTitle}
+                  onChange={(e) => setLectureTitle(e.target.value)}
+                  placeholder="e.g. [Recorded Live] React Hooks Masterclass"
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-sm"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-gray-600">
+                  {recordedBlob ? "Replace Recording File (Optional)" : "Select Recorded Video (.mp4 / .webm)"}
+                </label>
+                <input
+                  type="file"
+                  accept="video/*"
+                  onChange={handleFileSelect}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs font-semibold text-gray-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isPreviewFree}
+                  onChange={(e) => setIsPreviewFree(e.target.checked)}
+                />
+                Make this recorded lecture free preview
+              </label>
+
+              <div className="flex justify-end gap-3">
+                {publishedSuccess && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/viewlecture/${session.courseId}`)}
+                    className="px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 cursor-pointer"
+                  >
+                    View in Course →
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={publishing || !recordedBlob}
+                  className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer flex items-center gap-2"
+                >
+                  <HiUpload className="w-4 h-4" />
+                  {publishing ? "Uploading to Course..." : "Upload to Course Lectures"}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
       </main>
     </div>
   );
