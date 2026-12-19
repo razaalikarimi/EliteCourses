@@ -51,6 +51,9 @@ function ViewLecture() {
 
   const [selectedLecture, setSelectedLecture] = useState(null);
   const [showNotesModal, setShowNotesModal] = useState(false);
+  const [notesBlobUrl, setNotesBlobUrl] = useState('');
+  const [notesLoading, setNotesLoading] = useState(false);
+  const [notesError, setNotesError] = useState('');
   const lectureNotesViewUrl =
     selectedLecture?._id && selectedLecture?.notesUrl
       ? `${serverUrl}/api/course/lecture-notes/${selectedLecture._id}`
@@ -58,6 +61,35 @@ function ViewLecture() {
   const lectureNotesDownloadUrl = lectureNotesViewUrl ? `${lectureNotesViewUrl}?download=1` : '';
   const isPdfNotes =
     (selectedLecture?.notesName || selectedLecture?.notesUrl || '').toLowerCase().includes('.pdf');
+
+  useEffect(() => {
+    if (!showNotesModal || !lectureNotesViewUrl || !isPdfNotes) return;
+    let cancelled = false;
+    let objectUrl = '';
+
+    const loadPdfPreview = async () => {
+      setNotesLoading(true);
+      setNotesError('');
+      try {
+        const res = await fetch(lectureNotesViewUrl);
+        if (!res.ok) throw new Error('Failed to load PDF');
+        const blob = await res.blob();
+        objectUrl = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+        if (!cancelled) setNotesBlobUrl(objectUrl);
+      } catch (err) {
+        if (!cancelled) setNotesError(err.message || 'Could not load PDF preview');
+      } finally {
+        if (!cancelled) setNotesLoading(false);
+      }
+    };
+
+    loadPdfPreview();
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      setNotesBlobUrl('');
+    };
+  }, [showNotesModal, lectureNotesViewUrl, isPdfNotes]);
   const storageKey = `elite_progress_${userData?._id || 'guest'}_${courseId}`;
   const [completedIds, setCompletedIds] = useState(() => {
     try {
@@ -587,11 +619,29 @@ function ViewLecture() {
             </div>
             <div className="flex-1 bg-gray-100 overflow-hidden">
               {isPdfNotes ? (
-                <iframe
-                  src={lectureNotesViewUrl}
-                  title={selectedLecture?.notesName || 'Lecture Notes'}
-                  className="w-full h-full border-0"
-                />
+                notesLoading ? (
+                  <div className="h-full flex flex-col items-center justify-center gap-3 text-gray-500">
+                    <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
+                    <p className="text-sm font-medium">Loading PDF notes...</p>
+                  </div>
+                ) : notesError ? (
+                  <div className="h-full flex flex-col items-center justify-center p-8 text-center space-y-4">
+                    <p className="text-sm font-semibold text-red-600">{notesError}</p>
+                    <a
+                      href={lectureNotesDownloadUrl}
+                      download={selectedLecture?.notesName || 'lecture-notes.pdf'}
+                      className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition"
+                    >
+                      📄 Download PDF Instead
+                    </a>
+                  </div>
+                ) : notesBlobUrl ? (
+                  <iframe
+                    src={notesBlobUrl}
+                    title={selectedLecture?.notesName || 'Lecture Notes'}
+                    className="w-full h-full border-0"
+                  />
+                ) : null
               ) : (
                 <div className="h-full flex flex-col items-center justify-center p-8 text-center space-y-4">
                   <p className="text-sm font-semibold text-gray-700">

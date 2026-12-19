@@ -338,6 +338,17 @@ export const getLectureNotes = async (req, res) => {
     res.setHeader("Content-Type", isPdf ? "application/pdf" : contentType);
     res.setHeader("Content-Disposition", `${isDownload ? "attachment" : "inline"}; filename="${rawFileName}"`);
     res.setHeader("Cache-Control", "private, max-age=300");
+    // Allow frontend origin to embed PDF notes in an iframe
+    res.removeHeader("X-Frame-Options");
+    const allowedFrameAncestors = [
+      "'self'",
+      "https://elitecourses.alirazakarimi.in",
+      "http://localhost:5173",
+      process.env.FRONTEND_URL,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    res.setHeader("Content-Security-Policy", `default-src 'self'; frame-ancestors ${allowedFrameAncestors}`);
 
     Readable.fromWeb(upstream.body).pipe(res);
   } catch (error) {
