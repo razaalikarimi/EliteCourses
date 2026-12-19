@@ -484,14 +484,32 @@ function LiveClassroom() {
       });
       recordDisplayStreamRef.current = displayStream;
 
-      // Mix host mic audio if displayStream has no audio track
-      let streamToRecord = displayStream;
-      if (displayStream.getAudioTracks().length === 0 && localStreamRef.current?.getAudioTracks().length > 0) {
-        streamToRecord = new MediaStream([
-          ...displayStream.getVideoTracks(),
-          ...localStreamRef.current.getAudioTracks(),
-        ]);
+      // Always capture host mic audio (and mix with tab/system audio if present)
+      const audioTracksToMix = [
+        ...(localStreamRef.current?.getAudioTracks() || []),
+        ...(displayStream.getAudioTracks() || []),
+      ];
+
+      let finalAudioTracks = [];
+      let audioCtx = null;
+      if (audioTracksToMix.length > 0) {
+        try {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const dest = audioCtx.createMediaStreamDestination();
+          audioTracksToMix.forEach((track) => {
+            const src = audioCtx.createMediaStreamSource(new MediaStream([track]));
+            src.connect(dest);
+          });
+          finalAudioTracks = dest.stream.getAudioTracks();
+        } catch {
+          finalAudioTracks = audioTracksToMix.slice(0, 1);
+        }
       }
+
+      const streamToRecord = new MediaStream([
+        ...displayStream.getVideoTracks(),
+        ...finalAudioTracks,
+      ]);
 
       recordedChunksRef.current = [];
       const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")
@@ -515,6 +533,9 @@ function LiveClassroom() {
         if (recordDisplayStreamRef.current) {
           recordDisplayStreamRef.current.getTracks().forEach((t) => t.stop());
           recordDisplayStreamRef.current = null;
+        }
+        if (audioCtx && audioCtx.state !== "closed") {
+          audioCtx.close().catch(() => {});
         }
         toast.success("Recording saved! Ready to publish to the course.");
       };
