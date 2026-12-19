@@ -56,10 +56,11 @@ export const LiveProvider = ({ children }) => {
     fetchActive();
   }, [userData?._id]);
 
-  // Register user in personal socket room when connected or user changes
+  // Re-authenticate socket handshake when user logs in/out so HttpOnly JWT cookie is verified
   useEffect(() => {
-    if (socketRef.current && userData?._id) {
-      socketRef.current.emit("register-user", userData._id);
+    if (socketRef.current) {
+      socketRef.current.disconnect();
+      socketRef.current.connect();
     }
   }, [userData?._id]);
 

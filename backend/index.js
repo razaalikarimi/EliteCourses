@@ -80,7 +80,8 @@ import { Server } from "socket.io";
 import compression from "compression";
 import dotenv from "dotenv";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
+import jwt from "jsonwebtoken";
 import LiveClass from "./models/liveClassModel.js";
 import connectDb from "./configs/db.js";
 import authRouter from "./routes/authRoute.js";
@@ -166,6 +167,28 @@ app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
 app.use(cookieParser());
 
+// Strip MongoDB operators ($ / .) to prevent NoSQL injection
+const sanitizeInPlace = (obj) => {
+  if (!obj || typeof obj !== "object") return;
+  if (Array.isArray(obj)) {
+    obj.forEach(sanitizeInPlace);
+    return;
+  }
+  for (const key of Object.keys(obj)) {
+    if (key.startsWith("$") || key.includes(".")) {
+      delete obj[key];
+    } else {
+      sanitizeInPlace(obj[key]);
+    }
+  }
+};
+app.use((req, res, next) => {
+  sanitizeInPlace(req.body);
+  sanitizeInPlace(req.params);
+  sanitizeInPlace(req.query);
+  next();
+});
+
 // API Routes
 app.use("/api/auth", authLimiter, authRouter);
 app.use("/api/user", userRouter);
@@ -219,11 +242,38 @@ const getOrLoadModeration = async (roomId) => {
   return state;
 };
 
+const parseCookieToken = (cookieHeader = "") => {
+  const match = cookieHeader
+    .split(";")
+    .map((c) => c.trim())
+    .find((c) => c.startsWith("token="));
+  return match ? decodeURIComponent(match.slice(6)) : null;
+};
+
+io.use((socket, next) => {
+  try {
+    const token = parseCookieToken(socket.handshake.headers?.cookie || "");
+    if (token) {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      if (decoded?.userId) {
+        socket.data.verifiedUserId = decoded.userId.toString();
+      }
+    }
+  } catch {
+    // Unauthenticated socket remains guest (verifiedUserId = undefined)
+  }
+  next();
+});
+
 io.on("connection", (socket) => {
-  socket.on("register-user", (userId) => {
-    if (userId) {
-      socket.join(`user:${userId}`);
-      socket.data.userId = userId.toString();
+  if (socket.data.verifiedUserId) {
+    socket.join(`user:${socket.data.verifiedUserId}`);
+    socket.data.userId = socket.data.verifiedUserId;
+  }
+
+  socket.on("register-user", () => {
+    if (socket.data.verifiedUserId) {
+      socket.join(`user:${socket.data.verifiedUserId}`);
     }
   });
 
@@ -248,14 +298,14 @@ io.on("connection", (socket) => {
 
   socket.on("join-live-room", async (payload) => {
     const roomId = typeof payload === "string" ? payload : payload?.roomId;
-    if (!roomId) return;
+    const userId = socket.data.verifiedUserId;
+    if (!roomId || !userId) return;
 
     const mod = await getOrLoadModeration(roomId);
-    const userId = (typeof payload === "object" ? payload?.userId : socket.data.userId)?.toString();
     const name = (typeof payload === "object" ? payload?.name : "Participant") || "Participant";
     const role = (typeof payload === "object" ? payload?.role : "student") || "student";
 
-    if (mod && userId && mod.kickedUsers.has(userId)) {
+    if (mod && mod.kickedUsers.has(userId)) {
       socket.emit("kicked-from-live", {
         roomId,
         reason: "You were removed from this live class by the host.",
@@ -266,7 +316,7 @@ io.on("connection", (socket) => {
     socket.join(roomId);
     socket.data.liveRoomId = roomId;
     socket.data.userId = userId;
-    socket.data.isHost = Boolean(mod && userId && mod.educatorId === userId);
+    socket.data.isHost = Boolean(mod && mod.educatorId === userId);
 
     if (!roomRosters.has(roomId)) roomRosters.set(roomId, new Map());
     roomRosters.get(roomId).set(socket.id, { socketId: socket.id, userId, name, role });
