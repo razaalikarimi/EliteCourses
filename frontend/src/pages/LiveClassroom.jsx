@@ -90,7 +90,7 @@ function LiveClassroom() {
 
   const mediaRecorderRef = useRef(null);
   const recordedChunksRef = useRef([]);
-  const recordDisplayStreamRef = useRef(null);
+  const recordCanvasCleanupRef = useRef(null);
 
   const isHost = Boolean(
     userData?._id && session?.educatorId && userData._id === session.educatorId
@@ -162,8 +162,8 @@ function LiveClassroom() {
   // Cleanup all media & peer connections on unmount
   useEffect(() => {
     return () => {
-      if (recordDisplayStreamRef.current) {
-        recordDisplayStreamRef.current.getTracks().forEach((t) => t.stop());
+      if (recordCanvasCleanupRef.current) {
+        recordCanvasCleanupRef.current();
       }
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((t) => t.stop());
@@ -475,40 +475,46 @@ function LiveClassroom() {
     }
   };
 
-  // Record full tab/screen with audio so camera<->screen-share switches never cut the recording
+  // Record ONLY the clean classroom stream (no browser tabs or Windows taskbar)
+  // Using an offscreen canvas ensures camera <-> screen-share switches never cut the recording
   const handleStartRecording = async () => {
     try {
-      const displayStream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 24, max: 24 } },
-        audio: true,
-      });
-      recordDisplayStreamRef.current = displayStream;
-
-      // Always capture host mic audio (and mix with tab/system audio if present)
-      const audioTracksToMix = [
-        ...(localStreamRef.current?.getAudioTracks() || []),
-        ...(displayStream.getAudioTracks() || []),
-      ];
-
-      let finalAudioTracks = [];
-      let audioCtx = null;
-      if (audioTracksToMix.length > 0) {
-        try {
-          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-          const dest = audioCtx.createMediaStreamDestination();
-          audioTracksToMix.forEach((track) => {
-            const src = audioCtx.createMediaStreamSource(new MediaStream([track]));
-            src.connect(dest);
-          });
-          finalAudioTracks = dest.stream.getAudioTracks();
-        } catch {
-          finalAudioTracks = audioTracksToMix.slice(0, 1);
-        }
+      if (!localVideoRef.current || !localStreamRef.current) {
+        return toast.error("Please enable your camera or screen share first.");
       }
 
+      const canvas = document.createElement("canvas");
+      canvas.width = 960;
+      canvas.height = 540;
+      const ctx = canvas.getContext("2d");
+
+      let animActive = true;
+      let rafId = null;
+      const drawFrame = () => {
+        if (!animActive) return;
+        const video = localVideoRef.current;
+        if (video && video.readyState >= 2) {
+          ctx.fillStyle = "#000000";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          // Preserve aspect ratio inside 16:9 canvas
+          const vw = video.videoWidth || canvas.width;
+          const vh = video.videoHeight || canvas.height;
+          const scale = Math.min(canvas.width / vw, canvas.height / vh);
+          const dw = vw * scale;
+          const dh = vh * scale;
+          const dx = (canvas.width - dw) / 2;
+          const dy = (canvas.height - dh) / 2;
+          ctx.drawImage(video, dx, dy, dw, dh);
+        }
+        rafId = requestAnimationFrame(drawFrame);
+      };
+      drawFrame();
+
+      const canvasStream = canvas.captureStream(24);
+      const audioTracks = localStreamRef.current.getAudioTracks();
       const streamToRecord = new MediaStream([
-        ...displayStream.getVideoTracks(),
-        ...finalAudioTracks,
+        ...canvasStream.getVideoTracks(),
+        ...audioTracks,
       ]);
 
       recordedChunksRef.current = [];
@@ -517,38 +523,36 @@ function LiveClassroom() {
         : "video/webm";
       const recorder = new MediaRecorder(streamToRecord, {
         mimeType,
-        videoBitsPerSecond: 900000,
+        videoBitsPerSecond: 1000000,
       });
       mediaRecorderRef.current = recorder;
+
+      const cleanupCanvas = () => {
+        animActive = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        canvasStream.getTracks().forEach((t) => t.stop());
+      };
+      recordCanvasCleanupRef.current = cleanupCanvas;
 
       recorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) recordedChunksRef.current.push(e.data);
       };
 
       recorder.onstop = () => {
+        cleanupCanvas();
+        recordCanvasCleanupRef.current = null;
         const blob = new Blob(recordedChunksRef.current, { type: "video/webm" });
         setRecordedBlob(blob);
         setRecordedPreviewUrl(URL.createObjectURL(blob));
         setIsRecording(false);
-        if (recordDisplayStreamRef.current) {
-          recordDisplayStreamRef.current.getTracks().forEach((t) => t.stop());
-          recordDisplayStreamRef.current = null;
-        }
-        if (audioCtx && audioCtx.state !== "closed") {
-          audioCtx.close().catch(() => {});
-        }
         toast.success("Recording saved! Ready to publish to the course.");
-      };
-
-      displayStream.getVideoTracks()[0].onended = () => {
-        if (recorder.state !== "inactive") recorder.stop();
       };
 
       recorder.start(5000);
       setIsRecording(true);
-      toast.success("Recording started!");
+      toast.success("Clean classroom recording started!");
     } catch {
-      toast.error("Recording cancelled or permission denied.");
+      toast.error("Could not start recording.");
     }
   };
 
