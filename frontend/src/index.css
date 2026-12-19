@@ -58,6 +58,18 @@ html.dark .bg-indigo-50 {
 html.dark .text-indigo-700 {
   color: #a5b4fc !important;
 }
+html.dark button.bg-gray-900,
+html.dark button.bg-slate-900 {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}
+html.dark button.bg-gray-900:hover,
+html.dark button.bg-slate-900:hover {
+  background-color: #1d4ed8 !important;
+}
+html.dark .shadow-gray-200 {
+  --tw-shadow-color: rgba(37, 99, 235, 0.25) !important;
+}
 html.dark .text-gray-900,
 html.dark .text-slate-900,
 html.dark .text-slate-800 {
