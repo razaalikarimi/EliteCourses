@@ -3,6 +3,7 @@ import Course from "../models/courseModel.js";
 import Lecture from "../models/lectureModel.js";
 import User from "../models/userModel.js";
 import uploadOnCloudinary from "../configs/cloudinary.js";
+import { v2 as cloudinary } from "cloudinary";
 import nodemailer from "nodemailer";
 import jwt from "jsonwebtoken";
 
@@ -193,10 +194,43 @@ export const getLiveClassByRoom = async (req, res) => {
   }
 };
 
+export const getLiveUploadSignature = async (req, res) => {
+  try {
+    const user = await User.findById(req.userId).select("role");
+    if (!user || user.role !== "educator") {
+      return res.status(403).json({ message: "Only educators can upload recordings" });
+    }
+
+    cloudinary.config({
+      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+      api_key: process.env.CLOUDINARY_API_KEY,
+      api_secret: process.env.CLOUDINARY_API_SECRET,
+    });
+
+    const timestamp = Math.round(Date.now() / 1000);
+    const folder = "elitecourses_live";
+    const signature = cloudinary.utils.api_sign_request(
+      { timestamp, folder },
+      process.env.CLOUDINARY_API_SECRET
+    );
+
+    return res.status(200).json({
+      timestamp,
+      signature,
+      folder,
+      cloudName: process.env.CLOUDINARY_CLOUD_NAME,
+      apiKey: process.env.CLOUDINARY_API_KEY,
+    });
+  } catch (error) {
+    console.error("getLiveUploadSignature error:", error);
+    return res.status(500).json({ message: "Failed to generate upload signature" });
+  }
+};
+
 export const publishLiveRecording = async (req, res) => {
   try {
     const { roomId } = req.params;
-    const { lectureTitle, isPreviewFree } = req.body;
+    const { lectureTitle, isPreviewFree, videoUrl: directVideoUrl } = req.body;
 
     const liveClass = await LiveClass.findOne({ roomId });
     if (!liveClass) {
@@ -207,11 +241,14 @@ export const publishLiveRecording = async (req, res) => {
       return res.status(403).json({ message: "Only the host educator can publish the recording" });
     }
 
-    if (!req.file) {
-      return res.status(400).json({ message: "Recording video file is required" });
+    let videoUrl = directVideoUrl?.trim() || "";
+    if (!videoUrl) {
+      if (!req.file) {
+        return res.status(400).json({ message: "Recording video file or URL is required" });
+      }
+      videoUrl = await uploadOnCloudinary(req.file.path);
     }
 
-    const videoUrl = await uploadOnCloudinary(req.file.path);
     if (!videoUrl) {
       return res.status(500).json({ message: "Failed to upload recording to Cloudinary" });
     }

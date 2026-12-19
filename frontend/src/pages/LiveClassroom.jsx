@@ -80,6 +80,7 @@ function LiveClassroom() {
   const [lectureTitle, setLectureTitle] = useState("");
   const [isPreviewFree, setIsPreviewFree] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [publishedSuccess, setPublishedSuccess] = useState(false);
 
   const mediaRecorderRef = useRef(null);
@@ -508,18 +509,50 @@ function LiveClassroom() {
       return toast.error("Please record or select a video file first.");
     }
     setPublishing(true);
+    setUploadProgress(0);
     try {
-      const formData = new FormData();
-      const fileName = recordedBlob.name || `${roomId}.webm`;
-      formData.append("video", recordedBlob, fileName);
-      formData.append("lectureTitle", lectureTitle.trim() || `[Recorded Live] ${session.title}`);
-      formData.append("isPreviewFree", String(isPreviewFree));
-
-      await axios.post(`${serverUrl}/api/live/publish/${roomId}`, formData, {
+      // 1. Get short-lived Cloudinary signature from backend
+      const sigRes = await axios.get(`${serverUrl}/api/live/upload-signature`, {
         withCredentials: true,
-        headers: { "Content-Type": "multipart/form-data" },
-        timeout: 180000,
       });
+      const { timestamp, signature, folder, cloudName, apiKey } = sigRes.data;
+
+      // 2. Upload video directly to Cloudinary (bypasses Render proxy timeout)
+      const cloudForm = new FormData();
+      cloudForm.append("file", recordedBlob, recordedBlob.name || `${roomId}.webm`);
+      cloudForm.append("api_key", apiKey);
+      cloudForm.append("timestamp", String(timestamp));
+      cloudForm.append("signature", signature);
+      cloudForm.append("folder", folder);
+
+      const cloudRes = await axios.post(
+        `https://api.cloudinary.com/v1_1/${cloudName}/video/upload`,
+        cloudForm,
+        {
+          onUploadProgress: (progressEvent) => {
+            if (progressEvent.total) {
+              const pct = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+              setUploadProgress(pct);
+            }
+          },
+        }
+      );
+
+      const uploadedUrl = cloudRes.data?.secure_url;
+      if (!uploadedUrl) {
+        throw new Error("Cloudinary did not return a video URL");
+      }
+
+      // 3. Save lecture in MongoDB
+      await axios.post(
+        `${serverUrl}/api/live/publish/${roomId}`,
+        {
+          videoUrl: uploadedUrl,
+          lectureTitle: lectureTitle.trim() || `[Recorded Live] ${session.title}`,
+          isPreviewFree,
+        },
+        { withCredentials: true }
+      );
 
       // Refresh Redux courses so the new lecture immediately shows in course pages
       try {
@@ -536,7 +569,7 @@ function LiveClassroom() {
       setPublishedSuccess(true);
       toast.success("Recording published to course curriculum!");
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to upload recording");
+      toast.error(err.response?.data?.message || err.message || "Failed to upload recording");
     } finally {
       setPublishing(false);
     }
@@ -930,7 +963,7 @@ function LiveClassroom() {
                   className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer flex items-center gap-2"
                 >
                   <HiUpload className="w-4 h-4" />
-                  {publishing ? "Uploading to Course..." : "Upload to Course Lectures"}
+                  {publishing ? `Uploading... ${uploadProgress}%` : "Upload to Course Lectures"}
                 </button>
               </div>
             </form>
