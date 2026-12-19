@@ -237,17 +237,30 @@ function ViewLecture() {
             </button>
           </div>
 
-          <div className="aspect-video bg-black rounded-3xl overflow-hidden shadow-2xl shadow-blue-100/50 border border-gray-100">
+          <div
+            className="aspect-video bg-black rounded-3xl overflow-hidden shadow-2xl shadow-blue-100/50 border border-gray-100 relative select-none"
+            onContextMenu={(e) => e.preventDefault()}
+          >
             {selectedLecture?.videoUrl ? (
-              <video
-                key={selectedLecture._id}
-                src={selectedLecture.videoUrl}
-                controls
-                autoPlay
-                onEnded={() => markLectureComplete(selectedLecture._id)}
-                className="w-full h-full object-cover"
-                crossOrigin="anonymous"
-              />
+              <>
+                <video
+                  key={selectedLecture._id}
+                  src={selectedLecture.videoUrl}
+                  controls
+                  autoPlay
+                  controlsList="nodownload"
+                  disablePictureInPicture
+                  onContextMenu={(e) => e.preventDefault()}
+                  onEnded={() => markLectureComplete(selectedLecture._id)}
+                  className="w-full h-full object-cover"
+                  crossOrigin="anonymous"
+                />
+                {userData?.email && (
+                  <div className="pointer-events-none select-none absolute top-4 right-5 text-[11px] font-semibold text-white/25 tracking-wider">
+                    {userData.email}
+                  </div>
+                )}
+              </>
             ) : (
               <div className="flex flex-col items-center justify-center h-full gap-3 text-gray-400">
                 <FaPlayCircle size={48} className="opacity-30" />
