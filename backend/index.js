@@ -76,6 +76,8 @@
 
 import express from "express";
 import dotenv from "dotenv";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
 import connectDb from "./configs/db.js";
 import authRouter from "./routes/authRoute.js";
 import cookieParser from "cookie-parser";
@@ -93,6 +95,11 @@ dotenv.config();
 const port = process.env.PORT || 8000;
 const app = express();
 
+const envOrigins = (process.env.ALLOWED_ORIGINS || "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 // Allowed frontend origins
 const allowedOrigins = [
   "http://localhost:5173",
@@ -104,7 +111,32 @@ const allowedOrigins = [
   // New Vercel frontend
   "https://elitecourses.alirazakarimi.in",
   "https://elite-courses-ten.vercel.app",
+  ...envOrigins,
 ];
+
+// Security headers
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
+
+// Rate limiting for auth & AI endpoints
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many auth requests, please try again later." },
+});
+
+const aiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many AI requests, please slow down and try again." },
+});
 
 // CORS Configuration
 app.use(
@@ -129,13 +161,13 @@ app.use(express.urlencoded({ limit: "50mb", extended: true }));
 app.use(cookieParser());
 
 // API Routes
-app.use("/api/auth", authRouter);
+app.use("/api/auth", authLimiter, authRouter);
 app.use("/api/user", userRouter);
 app.use("/api/course", courseRouter);
 app.use("/api/payment", paymentRouter);
-app.use("/api/ai", aiRouter);
+app.use("/api/ai", aiLimiter, aiRouter);
 app.use("/api/review", reviewRouter);
-app.use("/api/doubt", doubtRouter);
+app.use("/api/doubt", aiLimiter, doubtRouter);
 app.use("/api/ingest", ingestRouter);
 
 // Health Check

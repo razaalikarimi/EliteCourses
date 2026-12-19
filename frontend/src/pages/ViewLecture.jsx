@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
-import { FaPlayCircle, FaCheckCircle } from 'react-icons/fa';
+import { FaPlayCircle, FaCheckCircle, FaAward, FaClipboardCheck } from 'react-icons/fa';
 import { FaArrowLeftLong } from "react-icons/fa6";
 import Nav from '../components/Nav';
 import axios from 'axios';
 import { serverUrl } from '../App';
+import { toast } from 'react-toastify';
 
 function ViewLecture() {
   const { courseId } = useParams();
@@ -52,6 +53,90 @@ function ViewLecture() {
   }, [courseId, courseData]);
 
   const [selectedLecture, setSelectedLecture] = useState(null);
+  const storageKey = `elite_progress_${userData?._id || 'guest'}_${courseId}`;
+  const [completedIds, setCompletedIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`elite_progress_${userData?._id || 'guest'}_${courseId}`);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Quiz & Certificate states
+  const [showQuiz, setShowQuiz] = useState(false);
+  const [quizLoading, setQuizLoading] = useState(false);
+  const [quizQuestions, setQuizQuestions] = useState([]);
+  const [selectedAnswers, setSelectedAnswers] = useState({});
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [quizPassed, setQuizPassed] = useState(() => {
+    try {
+      return localStorage.getItem(`elite_quiz_passed_${userData?._id || 'guest'}_${courseId}`) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [showCertificate, setShowCertificate] = useState(false);
+
+  const toggleLectureComplete = (lectureId) => {
+    if (!lectureId) return;
+    setCompletedIds((prev) => {
+      const next = prev.includes(lectureId) ? prev.filter((id) => id !== lectureId) : [...prev, lectureId];
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const markLectureComplete = (lectureId) => {
+    if (!lectureId) return;
+    setCompletedIds((prev) => {
+      if (prev.includes(lectureId)) return prev;
+      const next = [...prev, lectureId];
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const handleOpenQuiz = async () => {
+    setShowQuiz(true);
+    if (quizQuestions.length > 0) return;
+    setQuizLoading(true);
+    try {
+      const res = await axios.post(
+        `${serverUrl}/api/ai/quiz`,
+        {
+          courseId,
+          title: course?.title,
+          category: course?.category,
+          topics: course?.lectures?.map((l) => l.lectureTitle) || [],
+        },
+        { withCredentials: true, timeout: 25000 }
+      );
+      setQuizQuestions(res.data?.questions || []);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to load quiz.');
+      setShowQuiz(false);
+    } finally {
+      setQuizLoading(false);
+    }
+  };
+
+  const handleSubmitQuiz = () => {
+    if (quizQuestions.length === 0) return;
+    setQuizSubmitted(true);
+    const correctCount = quizQuestions.reduce(
+      (acc, q, idx) => (selectedAnswers[idx] === q.correctIndex ? acc + 1 : acc),
+      0
+    );
+    const pct = Math.round((correctCount / quizQuestions.length) * 100);
+    if (pct >= 60) {
+      setQuizPassed(true);
+      localStorage.setItem(`elite_quiz_passed_${userData?._id || 'guest'}_${courseId}`, 'true');
+      toast.success(`Quiz passed with ${pct}%! Certificate unlocked.`);
+    } else {
+      toast.info(`You scored ${pct}%. Score 60% or higher to unlock your certificate.`);
+    }
+  };
 
   // Auto-select first lecture once course is loaded
   useEffect(() => {
@@ -127,6 +212,7 @@ function ViewLecture() {
                 src={selectedLecture.videoUrl}
                 controls
                 autoPlay
+                onEnded={() => markLectureComplete(selectedLecture._id)}
                 className="w-full h-full object-cover"
                 crossOrigin="anonymous"
               />
@@ -139,9 +225,24 @@ function ViewLecture() {
           </div>
 
           <div className="bg-white p-8 rounded-2xl border border-gray-100 shadow-sm space-y-4">
-            <h2 className="text-xl font-bold text-gray-900">
-              {selectedLecture?.lectureTitle || 'Choose a lecture from the curriculum →'}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="text-xl font-bold text-gray-900">
+                {selectedLecture?.lectureTitle || 'Choose a lecture from the curriculum →'}
+              </h2>
+              {selectedLecture?._id && (
+                <button
+                  onClick={() => toggleLectureComplete(selectedLecture._id)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                    completedIds.includes(selectedLecture._id)
+                      ? 'bg-green-50 text-green-700 border border-green-200'
+                      : 'bg-gray-100 text-gray-700 hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <FaCheckCircle size={14} />
+                  {completedIds.includes(selectedLecture._id) ? 'Completed' : 'Mark as Complete'}
+                </button>
+              )}
+            </div>
             <p className="text-gray-600 leading-relaxed font-medium">
               This lecture is part of the <span className="text-blue-600 font-bold">{course?.category}</span> track.{' '}
               {selectedLecture?.description || "In this session, we'll go through the core concepts of this topic."}
@@ -152,9 +253,44 @@ function ViewLecture() {
         {/* Right - Curriculum */}
         <div className="lg:w-96 space-y-6">
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden sticky top-32">
-            <div className="p-6 border-b border-gray-50 bg-gray-50/50">
-              <h2 className="font-bold text-gray-900">Course Curriculum</h2>
-              <p className="text-sm text-gray-500 font-medium">{course?.lectures?.length || 0} lessons</p>
+            <div className="p-6 border-b border-gray-50 bg-gray-50/50 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-bold text-gray-900">Course Curriculum</h2>
+                  <p className="text-sm text-gray-500 font-medium">{course?.lectures?.length || 0} lessons</p>
+                </div>
+                {course?.lectures?.length > 0 && (
+                  <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full">
+                    {Math.round((completedIds.length / course.lectures.length) * 100)}%
+                  </span>
+                )}
+              </div>
+              {course?.lectures?.length > 0 && (
+                <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-blue-600 rounded-full transition-all duration-300"
+                    style={{ width: `${Math.min(100, Math.round((completedIds.length / course.lectures.length) * 100))}%` }}
+                  />
+                </div>
+              )}
+              <div className="flex gap-2 pt-1">
+                <button
+                  onClick={handleOpenQuiz}
+                  className="flex-1 py-2 px-3 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <FaClipboardCheck size={13} />
+                  Take Quiz
+                </button>
+                <button
+                  onClick={() => setShowCertificate(true)}
+                  disabled={!quizPassed && !(course?.lectures?.length > 0 && completedIds.length >= course.lectures.length)}
+                  title="Complete all lectures or pass the quiz (60%+) to unlock"
+                  className="flex-1 py-2 px-3 rounded-xl bg-amber-50 text-amber-700 hover:bg-amber-100 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <FaAward size={13} />
+                  Certificate
+                </button>
+              </div>
             </div>
             
             <div className="max-h-[60vh] overflow-y-auto">
@@ -191,7 +327,7 @@ function ViewLecture() {
                         </div>
                       </div>
                     </div>
-                    {userData?.completedLectures?.includes(lecture._id) && (
+                    {(completedIds.includes(lecture._id) || userData?.completedLectures?.includes(lecture._id)) && (
                       <FaCheckCircle className="text-green-500" size={16} />
                     )}
                   </button>
@@ -201,6 +337,119 @@ function ViewLecture() {
           </div>
         </div>
       </main>
+
+      {/* Quiz Modal */}
+      {showQuiz && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="p-6 border-b border-gray-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-xl font-bold text-gray-900">Course Assessment Quiz</h3>
+                <p className="text-xs text-gray-500 mt-0.5">{course?.title} • Score 60%+ to unlock certificate</p>
+              </div>
+              <button onClick={() => setShowQuiz(false)} className="text-gray-400 hover:text-gray-700 font-bold text-lg cursor-pointer">✕</button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-6 flex-1">
+              {quizLoading ? (
+                <div className="py-12 text-center space-y-3">
+                  <div className="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mx-auto" />
+                  <p className="text-sm text-gray-500 font-medium">Generating questions for this course...</p>
+                </div>
+              ) : (
+                quizQuestions.map((q, qIdx) => (
+                  <div key={qIdx} className="space-y-3 p-4 rounded-2xl bg-gray-50 border border-gray-100">
+                    <p className="font-bold text-sm text-gray-900">{qIdx + 1}. {q.question}</p>
+                    <div className="grid grid-cols-1 gap-2">
+                      {q.options?.map((opt, oIdx) => {
+                        const isSelected = selectedAnswers[qIdx] === oIdx;
+                        const isCorrect = q.correctIndex === oIdx;
+                        let style = "bg-white border-gray-200 text-gray-700 hover:border-indigo-300";
+                        if (quizSubmitted) {
+                          if (isCorrect) style = "bg-green-50 border-green-400 text-green-800 font-semibold";
+                          else if (isSelected) style = "bg-red-50 border-red-400 text-red-700";
+                        } else if (isSelected) {
+                          style = "bg-indigo-50 border-indigo-500 text-indigo-800 font-semibold";
+                        }
+                        return (
+                          <button
+                            key={oIdx}
+                            disabled={quizSubmitted}
+                            onClick={() => setSelectedAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))}
+                            className={`text-left px-4 py-2.5 rounded-xl border text-xs transition-all cursor-pointer ${style}`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {quizSubmitted && q.explanation && (
+                      <p className="text-xs text-gray-600 bg-white p-2.5 rounded-lg border border-gray-100">{q.explanation}</p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="p-5 border-t border-gray-100 flex items-center justify-end gap-3 bg-gray-50">
+              {quizSubmitted ? (
+                <>
+                  <button
+                    onClick={() => { setQuizSubmitted(false); setSelectedAnswers({}); }}
+                    className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-white cursor-pointer"
+                  >
+                    Retake Quiz
+                  </button>
+                  {quizPassed && (
+                    <button
+                      onClick={() => { setShowQuiz(false); setShowCertificate(true); }}
+                      className="px-5 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 cursor-pointer"
+                    >
+                      View Certificate 🏆
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button
+                  onClick={handleSubmitQuiz}
+                  disabled={quizLoading || Object.keys(selectedAnswers).length < quizQuestions.length}
+                  className="px-6 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                >
+                  Submit Answers
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Certificate Modal */}
+      {showCertificate && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-8 shadow-2xl space-y-6 text-center border-8 border-double border-amber-200 relative">
+            <button onClick={() => setShowCertificate(false)} className="absolute top-4 right-5 text-gray-400 hover:text-gray-700 font-bold text-lg print:hidden cursor-pointer">✕</button>
+            <div className="text-amber-500 flex justify-center"><FaAward size={44} /></div>
+            <p className="text-xs font-bold uppercase tracking-[0.25em] text-blue-600">EliteCourses • Certificate of Completion</p>
+            <h2 className="text-3xl font-black text-gray-900">{userData?.name || 'Student'}</h2>
+            <p className="text-sm text-gray-600 max-w-md mx-auto">
+              has successfully completed the course requirements and assessment for
+            </p>
+            <h3 className="text-xl font-bold text-indigo-700">{course?.title}</h3>
+            <div className="flex justify-between items-center pt-6 border-t border-gray-100 text-xs text-gray-400">
+              <span>Date: {new Date().toLocaleDateString('en-IN')}</span>
+              <span>ID: EC-{courseId?.slice(-6).toUpperCase()}</span>
+            </div>
+            <div className="pt-2 print:hidden">
+              <button
+                onClick={() => window.print()}
+                className="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 cursor-pointer"
+              >
+                Print / Save as PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

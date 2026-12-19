@@ -12,13 +12,11 @@ const useCurrentUser = () => {
       try {
         const result = await axios.get(serverUrl + "/api/user/currentuser", {
           withCredentials: true,
-          timeout: 8000,
+          timeout: 15000,
         });
 
-        // BUG 3 FIX: Backend now always returns { user }, read consistently
         dispatch(setUserData(result.data.user));
       } catch (error) {
-        // 400/401 is expected when user is not logged in — not a real error
         const status = error.response?.status;
         if (status !== 400 && status !== 401) {
           console.log("getCurrentUser unexpected error:", error.message);
