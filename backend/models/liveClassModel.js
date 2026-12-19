@@ -37,6 +37,16 @@ const liveClassSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    chatLocked: {
+      type: Boolean,
+      default: false,
+    },
+    handsLocked: {
+      type: Boolean,
+      default: false,
+    },
+    mutedUsers: [{ type: String }],
+    kickedUsers: [{ type: String }],
     startedAt: {
       type: Date,
       default: Date.now,
@@ -47,6 +57,9 @@ const liveClassSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+liveClassSchema.index({ isLive: 1, startedAt: -1 });
+liveClassSchema.index({ courseId: 1, isLive: 1 });
 
 const LiveClass = mongoose.model("LiveClass", liveClassSchema);
 export default LiveClass;

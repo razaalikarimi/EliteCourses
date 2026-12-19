@@ -54,6 +54,11 @@ function LiveClassroom() {
 
   // Real-time classroom state
   const [viewerCount, setViewerCount] = useState(1);
+  const [participants, setParticipants] = useState([]);
+  const [sidebarTab, setSidebarTab] = useState("chat"); // 'chat' | 'students'
+  const [chatLocked, setChatLocked] = useState(false);
+  const [handsLocked, setHandsLocked] = useState(false);
+  const [mutedUserIds, setMutedUserIds] = useState([]);
   const [raisedHands, setRaisedHands] = useState([]);
   const [handRaisedByMe, setHandRaisedByMe] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -175,7 +180,12 @@ function LiveClassroom() {
   // Socket.IO + Native WebRTC Signaling
   useEffect(() => {
     if (!socket || !roomId || !session) return;
-    socket.emit("join-live-room", roomId);
+    socket.emit("join-live-room", {
+      roomId,
+      userId: userData?._id,
+      name: userData?.name || "Participant",
+      role: userData?.role || "student",
+    });
 
     const createOfferForStudent = async (studentSocketId) => {
       if (!localStreamRef.current) return;
@@ -269,12 +279,33 @@ function LiveClassroom() {
     const handleCount = (payload) => {
       if (payload?.roomId === roomId) setViewerCount(payload.count || 1);
     };
+    const handleRoster = (payload) => {
+      if (payload?.roomId === roomId && Array.isArray(payload.participants)) {
+        setParticipants(payload.participants);
+      }
+    };
+    const handleModeration = (payload) => {
+      if (payload?.roomId !== roomId) return;
+      setChatLocked(Boolean(payload.chatLocked));
+      setHandsLocked(Boolean(payload.handsLocked));
+      setMutedUserIds(Array.isArray(payload.mutedUserIds) ? payload.mutedUserIds : []);
+    };
     const handleHandRaised = (hand) => {
       setRaisedHands((prev) => [hand, ...prev.filter((h) => h.userId !== hand.userId)]);
     };
     const handleHandCleared = ({ userId }) => {
       setRaisedHands((prev) => prev.filter((h) => h.userId !== userId));
       if (userId === userData?._id) setHandRaisedByMe(false);
+    };
+    const handleAllHandsCleared = () => {
+      setRaisedHands([]);
+      setHandRaisedByMe(false);
+    };
+    const handleKicked = (payload) => {
+      if (payload?.roomId === roomId) {
+        toast.error(payload.reason || "You were removed from the live class by the host.");
+        navigate("/");
+      }
     };
     const handleEnd = (payload) => {
       if (payload?.roomId === roomId) {
@@ -291,8 +322,12 @@ function LiveClassroom() {
     socket.on("webrtc-ice-candidate", handleIceCandidate);
     socket.on("live-chat-message", handleMsg);
     socket.on("room-participants", handleCount);
+    socket.on("room-roster", handleRoster);
+    socket.on("room-moderation-state", handleModeration);
     socket.on("hand-raised", handleHandRaised);
     socket.on("hand-cleared", handleHandCleared);
+    socket.on("all-hands-cleared", handleAllHandsCleared);
+    socket.on("kicked-from-live", handleKicked);
     socket.on("live-class-ended", handleEnd);
 
     if (!isHost && session.isLive) {
@@ -308,11 +343,15 @@ function LiveClassroom() {
       socket.off("webrtc-ice-candidate", handleIceCandidate);
       socket.off("live-chat-message", handleMsg);
       socket.off("room-participants", handleCount);
+      socket.off("room-roster", handleRoster);
+      socket.off("room-moderation-state", handleModeration);
       socket.off("hand-raised", handleHandRaised);
       socket.off("hand-cleared", handleHandCleared);
+      socket.off("all-hands-cleared", handleAllHandsCleared);
+      socket.off("kicked-from-live", handleKicked);
       socket.off("live-class-ended", handleEnd);
     };
-  }, [socket, roomId, session, isHost, userData?._id]);
+  }, [socket, roomId, session, isHost, userData?._id, userData?.name, userData?.role, navigate]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -558,7 +597,7 @@ function LiveClassroom() {
       try {
         const [pubRes, creatorRes] = await Promise.all([
           axios.get(`${serverUrl}/api/course/getpublishedcoures`),
-          axios.get(`${serverUrl}/api/course/getcreator`, { withCredentials: true }),
+          axios.get(`${serverUrl}/api/course/getcreatorcourses`, { withCredentials: true }),
         ]);
         if (Array.isArray(pubRes.data)) dispatch(setCourseData(pubRes.data));
         if (Array.isArray(creatorRes.data)) dispatch(setCreatorCourseData(creatorRes.data));
@@ -677,14 +716,15 @@ function LiveClassroom() {
             {!isHost && session.isLive && (
               <button
                 onClick={handleToggleHand}
-                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
+                disabled={handsLocked}
+                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                   handRaisedByMe
                     ? "bg-amber-500 text-white"
                     : "bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100"
                 }`}
               >
                 <HiHand className="w-4 h-4" />
-                {handRaisedByMe ? "Lower Hand" : "Raise Hand"}
+                {handsLocked ? "Hands Disabled" : handRaisedByMe ? "Lower Hand" : "Raise Hand"}
               </button>
             )}
 
@@ -833,55 +873,162 @@ function LiveClassroom() {
                   <HiDesktopComputer className="w-4 h-4" />
                   {isScreenSharing ? "Stop Screen Share" : "Share Screen"}
                 </button>
+                <button
+                  onClick={() => socket?.emit("host-toggle-chat", { roomId, locked: !chatLocked })}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer ${
+                    chatLocked ? "bg-amber-500 text-white" : "bg-gray-100 text-gray-800 hover:bg-amber-50"
+                  }`}
+                >
+                  <HiLockClosed className="w-4 h-4" />
+                  {chatLocked ? "Unlock Chat" : "Lock Chat"}
+                </button>
+                <button
+                  onClick={() => socket?.emit("host-toggle-hands", { roomId, locked: !handsLocked })}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer ${
+                    handsLocked ? "bg-amber-500 text-white" : "bg-gray-100 text-gray-800 hover:bg-amber-50"
+                  }`}
+                >
+                  <HiHand className="w-4 h-4" />
+                  {handsLocked ? "Allow Hands" : "Disable Hands"}
+                </button>
               </div>
             )}
           </div>
 
-          {/* Live Classroom Chat */}
+          {/* Live Classroom Chat & Students Moderation Sidebar */}
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm flex flex-col h-[460px] lg:h-auto lg:min-h-[420px]">
-            <div className="p-4 border-b border-gray-100 flex items-center justify-between">
-              <h2 className="font-bold text-sm text-gray-900">Live Classroom Chat</h2>
-              <span className="text-[11px] font-semibold text-emerald-500">Real-time</span>
+            <div className="p-3 border-b border-gray-100 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setSidebarTab("chat")}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                    sidebarTab === "chat" ? "bg-white text-gray-900 shadow-xs" : "text-gray-500"
+                  }`}
+                >
+                  Chat
+                </button>
+                {isHost && (
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab("students")}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                      sidebarTab === "students" ? "bg-white text-gray-900 shadow-xs" : "text-gray-500"
+                    }`}
+                  >
+                    Students ({participants.filter((p) => p.userId !== session.educatorId).length})
+                  </button>
+                )}
+              </div>
+              <span className="text-[11px] font-semibold text-emerald-500">
+                {chatLocked ? "🔒 Locked" : "Real-time"}
+              </span>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {messages.length === 0 ? (
-                <p className="text-xs text-gray-400 text-center py-8">
-                  Say hi or ask a question during the live session!
-                </p>
-              ) : (
-                messages.map((m, i) => (
-                  <div key={i} className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className={`text-[11px] font-bold ${m.senderRole === "educator" ? "text-amber-500" : "text-blue-500"}`}>
-                        {m.senderName} {m.senderRole === "educator" ? "(Host)" : ""}
-                      </span>
-                      <span className="text-[10px] text-gray-400">
-                        {new Date(m.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-700 bg-gray-50 px-3 py-2 rounded-xl">{m.message}</p>
-                  </div>
-                ))
-              )}
-              <div ref={chatEndRef} />
-            </div>
+            {sidebarTab === "students" && isHost ? (
+              <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+                {participants.filter((p) => p.userId !== session.educatorId).length === 0 ? (
+                  <p className="text-xs text-gray-400 text-center py-8">No students in the room yet.</p>
+                ) : (
+                  participants
+                    .filter((p) => p.userId !== session.educatorId)
+                    .map((student) => {
+                      const isMuted = mutedUserIds.includes(student.userId);
+                      return (
+                        <div
+                          key={student.socketId}
+                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-gray-50 border border-gray-100"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-gray-900 truncate">{student.name}</p>
+                            <p className="text-[10px] text-gray-400 uppercase">{isMuted ? "Muted" : "Active"}</p>
+                          </div>
+                          <div className="flex items-center gap-1.5 flex-shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                socket?.emit("host-mute-student", {
+                                  roomId,
+                                  targetUserId: student.userId,
+                                  muted: !isMuted,
+                                })
+                              }
+                              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                                isMuted
+                                  ? "bg-amber-500 text-white"
+                                  : "bg-white border border-gray-200 text-gray-700 hover:bg-amber-50"
+                              }`}
+                            >
+                              {isMuted ? "Unmute" : "Mute"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                socket?.emit("host-kick-student", {
+                                  roomId,
+                                  targetSocketId: student.socketId,
+                                  targetUserId: student.userId,
+                                })
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                  {messages.length === 0 ? (
+                    <p className="text-xs text-gray-400 text-center py-8">
+                      Say hi or ask a question during the live session!
+                    </p>
+                  ) : (
+                    messages.map((m, i) => (
+                      <div key={i} className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className={`text-[11px] font-bold ${m.senderRole === "educator" ? "text-amber-500" : "text-blue-500"}`}>
+                            {m.senderName} {m.senderRole === "educator" ? "(Host)" : ""}
+                          </span>
+                          <span className="text-[10px] text-gray-400">
+                            {new Date(m.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-700 bg-gray-50 px-3 py-2 rounded-xl">{m.message}</p>
+                      </div>
+                    ))
+                  )}
+                  <div ref={chatEndRef} />
+                </div>
 
-            <form onSubmit={sendChat} className="p-3 border-t border-gray-100 flex gap-2">
-              <input
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Type a message..."
-                className="flex-1 px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs outline-none focus:border-blue-400"
-              />
-              <button
-                type="submit"
-                disabled={!chatInput.trim()}
-                className="px-3.5 py-2 rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
-              >
-                <HiPaperAirplane className="w-4 h-4 rotate-90" />
-              </button>
-            </form>
+                <form onSubmit={sendChat} className="p-3 border-t border-gray-100 flex gap-2">
+                  <input
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    disabled={!isHost && (chatLocked || mutedUserIds.includes(userData?._id))}
+                    placeholder={
+                      !isHost && chatLocked
+                        ? "Chat is locked by host"
+                        : !isHost && mutedUserIds.includes(userData?._id)
+                        ? "You are muted by host"
+                        : "Type a message..."
+                    }
+                    className="flex-1 px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs outline-none focus:border-blue-400 disabled:opacity-60"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!chatInput.trim() || (!isHost && (chatLocked || mutedUserIds.includes(userData?._id)))}
+                    className="px-3.5 py-2 rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                  >
+                    <HiPaperAirplane className="w-4 h-4 rotate-90" />
+                  </button>
+                </form>
+              </>
+            )}
           </div>
         </div>
 

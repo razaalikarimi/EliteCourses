@@ -77,9 +77,11 @@
 import express from "express";
 import http from "http";
 import { Server } from "socket.io";
+import compression from "compression";
 import dotenv from "dotenv";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
+import LiveClass from "./models/liveClassModel.js";
 import connectDb from "./configs/db.js";
 import authRouter from "./routes/authRoute.js";
 import cookieParser from "cookie-parser";
@@ -159,6 +161,7 @@ app.use(
 );
 
 // Middleware
+app.use(compression());
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
 app.use(cookieParser());
@@ -198,38 +201,157 @@ const io = new Server(server, {
 
 app.set("io", io);
 
+const roomRosters = new Map(); // roomId -> Map(socketId -> { socketId, userId, name, role })
+const roomModeration = new Map(); // roomId -> { chatLocked, handsLocked, mutedUsers: Set, kickedUsers: Set, educatorId }
+
+const getOrLoadModeration = async (roomId) => {
+  if (roomModeration.has(roomId)) return roomModeration.get(roomId);
+  const lc = await LiveClass.findOne({ roomId }).select("educatorId chatLocked handsLocked mutedUsers kickedUsers").lean();
+  if (!lc) return null;
+  const state = {
+    educatorId: lc.educatorId?.toString(),
+    chatLocked: Boolean(lc.chatLocked),
+    handsLocked: Boolean(lc.handsLocked),
+    mutedUsers: new Set(lc.mutedUsers || []),
+    kickedUsers: new Set(lc.kickedUsers || []),
+  };
+  roomModeration.set(roomId, state);
+  return state;
+};
+
 io.on("connection", (socket) => {
   socket.on("register-user", (userId) => {
     if (userId) {
       socket.join(`user:${userId}`);
+      socket.data.userId = userId.toString();
     }
   });
 
-  const emitRoomCount = (roomId) => {
-    const count = io.sockets.adapter.rooms.get(roomId)?.size || 0;
+  const emitRoomState = (roomId) => {
+    const rosterMap = roomRosters.get(roomId);
+    const participants = rosterMap ? Array.from(rosterMap.values()) : [];
+    const count = io.sockets.adapter.rooms.get(roomId)?.size || participants.length;
     io.to(roomId).emit("room-participants", { roomId, count });
+    io.to(roomId).emit("room-roster", { roomId, participants });
   };
 
-  socket.on("join-live-room", (roomId) => {
+  const emitModerationState = (roomId) => {
+    const mod = roomModeration.get(roomId);
+    if (!mod) return;
+    io.to(roomId).emit("room-moderation-state", {
+      roomId,
+      chatLocked: mod.chatLocked,
+      handsLocked: mod.handsLocked,
+      mutedUserIds: Array.from(mod.mutedUsers),
+    });
+  };
+
+  socket.on("join-live-room", async (payload) => {
+    const roomId = typeof payload === "string" ? payload : payload?.roomId;
     if (!roomId) return;
+
+    const mod = await getOrLoadModeration(roomId);
+    const userId = (typeof payload === "object" ? payload?.userId : socket.data.userId)?.toString();
+    const name = (typeof payload === "object" ? payload?.name : "Participant") || "Participant";
+    const role = (typeof payload === "object" ? payload?.role : "student") || "student";
+
+    if (mod && userId && mod.kickedUsers.has(userId)) {
+      socket.emit("kicked-from-live", {
+        roomId,
+        reason: "You were removed from this live class by the host.",
+      });
+      return;
+    }
+
     socket.join(roomId);
     socket.data.liveRoomId = roomId;
-    emitRoomCount(roomId);
+    socket.data.userId = userId;
+    socket.data.isHost = Boolean(mod && userId && mod.educatorId === userId);
+
+    if (!roomRosters.has(roomId)) roomRosters.set(roomId, new Map());
+    roomRosters.get(roomId).set(socket.id, { socketId: socket.id, userId, name, role });
+
+    emitRoomState(roomId);
+    if (mod) {
+      socket.emit("room-moderation-state", {
+        roomId,
+        chatLocked: mod.chatLocked,
+        handsLocked: mod.handsLocked,
+        mutedUserIds: Array.from(mod.mutedUsers),
+      });
+    }
   });
 
   socket.on("leave-live-room", (roomId) => {
     if (!roomId) return;
     socket.leave(roomId);
-    emitRoomCount(roomId);
+    roomRosters.get(roomId)?.delete(socket.id);
+    emitRoomState(roomId);
   });
 
-  socket.on("raise-hand", ({ roomId, userId, studentName }) => {
+  // Host Moderation Controls (server-verified)
+  socket.on("host-toggle-chat", async ({ roomId, locked }) => {
+    if (!roomId || !socket.data.isHost) return;
+    const mod = await getOrLoadModeration(roomId);
+    if (!mod) return;
+    mod.chatLocked = Boolean(locked);
+    emitModerationState(roomId);
+    LiveClass.updateOne({ roomId }, { $set: { chatLocked: mod.chatLocked } }).catch(() => {});
+  });
+
+  socket.on("host-toggle-hands", async ({ roomId, locked }) => {
+    if (!roomId || !socket.data.isHost) return;
+    const mod = await getOrLoadModeration(roomId);
+    if (!mod) return;
+    mod.handsLocked = Boolean(locked);
+    emitModerationState(roomId);
+    LiveClass.updateOne({ roomId }, { $set: { handsLocked: mod.handsLocked } }).catch(() => {});
+  });
+
+  socket.on("host-clear-all-hands", ({ roomId }) => {
+    if (!roomId || !socket.data.isHost) return;
+    io.to(roomId).emit("all-hands-cleared");
+  });
+
+  socket.on("host-mute-student", async ({ roomId, targetUserId, muted }) => {
+    if (!roomId || !targetUserId || !socket.data.isHost) return;
+    const mod = await getOrLoadModeration(roomId);
+    if (!mod) return;
+    if (muted) mod.mutedUsers.add(targetUserId.toString());
+    else mod.mutedUsers.delete(targetUserId.toString());
+    emitModerationState(roomId);
+    LiveClass.updateOne({ roomId }, { $set: { mutedUsers: Array.from(mod.mutedUsers) } }).catch(() => {});
+  });
+
+  socket.on("host-kick-student", async ({ roomId, targetSocketId, targetUserId }) => {
+    if (!roomId || !socket.data.isHost) return;
+    const mod = await getOrLoadModeration(roomId);
+    if (mod && targetUserId) {
+      mod.kickedUsers.add(targetUserId.toString());
+      LiveClass.updateOne({ roomId }, { $addToSet: { kickedUsers: targetUserId.toString() } }).catch(() => {});
+    }
+    if (targetSocketId) {
+      io.to(targetSocketId).emit("kicked-from-live", {
+        roomId,
+        reason: "You were removed from this live class by the host.",
+      });
+      const targetSocket = io.sockets.sockets.get(targetSocketId);
+      if (targetSocket) targetSocket.leave(roomId);
+      roomRosters.get(roomId)?.delete(targetSocketId);
+      emitRoomState(roomId);
+    }
+  });
+
+  socket.on("raise-hand", async ({ roomId, userId, studentName }) => {
     if (!roomId || !studentName) return;
+    const mod = await getOrLoadModeration(roomId);
+    if (mod?.handsLocked && !socket.data.isHost) return;
     io.to(roomId).emit("hand-raised", { userId, studentName, raisedAt: new Date().toISOString() });
   });
 
   socket.on("clear-hand", ({ roomId, userId }) => {
     if (!roomId) return;
+    if (!socket.data.isHost && socket.data.userId !== userId?.toString()) return;
     io.to(roomId).emit("hand-cleared", { userId });
   });
 
@@ -259,8 +381,13 @@ io.on("connection", (socket) => {
     io.to(targetSocketId).emit("webrtc-ice-candidate", { fromSocketId: socket.id, candidate });
   });
 
-  socket.on("live-chat-message", ({ roomId, senderName, senderRole, message }) => {
+  socket.on("live-chat-message", async ({ roomId, senderName, senderRole, message }) => {
     if (!roomId || !message?.trim()) return;
+    const mod = await getOrLoadModeration(roomId);
+    const uid = socket.data.userId;
+    if (!socket.data.isHost && (mod?.chatLocked || (uid && mod?.mutedUsers.has(uid)))) {
+      return;
+    }
     io.to(roomId).emit("live-chat-message", {
       senderName: senderName || "Participant",
       senderRole: senderRole || "student",
@@ -270,8 +397,10 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
-    if (socket.data?.liveRoomId) {
-      emitRoomCount(socket.data.liveRoomId);
+    const rId = socket.data?.liveRoomId;
+    if (rId) {
+      roomRosters.get(rId)?.delete(socket.id);
+      emitRoomState(rId);
     }
   });
 });

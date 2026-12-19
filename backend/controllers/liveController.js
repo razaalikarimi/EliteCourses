@@ -177,6 +177,12 @@ export const getLiveClassByRoom = async (req, res) => {
 
     const course = await Course.findById(liveClass.courseId).select("enrolledStudents price creator");
     const isHost = liveClass.educatorId.toString() === req.userId;
+    if (!isHost && liveClass.kickedUsers?.includes(req.userId)) {
+      return res.status(403).json({
+        message: "You were removed from this live class by the host.",
+        courseId: liveClass.courseId,
+      });
+    }
     const isEnrolled = course?.enrolledStudents?.some((id) => id.toString() === req.userId);
     const isFree = !course?.price || Number(course.price) === 0;
 
