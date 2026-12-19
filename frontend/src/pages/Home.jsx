@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import crown from "../assets/crown.png";
 import studentBoy from "../assets/student-boy.png";
 import studentGirl from "../assets/student-girl.png";
@@ -13,15 +13,62 @@ import ai1 from "../assets/SearchAi.png";
 import ReviewPage from "../components/ReviewPage";
 import Footer from "../components/Footer";
 import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
+
 function Home() {
   const navigate = useNavigate();
+  const [showOffer, setShowOffer] = useState(true);
 
   return (
     <div className="w-full min-h-screen bg-white">
       <Nav />
+
+      {/* Career Fest Scholarship Banner */}
+      {showOffer && (
+        <div className="pt-22 px-6 md:px-12 max-w-7xl mx-auto">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-blue-600/10 via-indigo-600/10 to-emerald-500/10 dark:from-blue-500/15 dark:via-indigo-500/15 dark:to-emerald-500/15 border border-blue-200/70 dark:border-blue-500/30">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs md:text-sm font-semibold text-gray-800 dark:text-slate-200">
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold uppercase tracking-wider">
+                30% OFF
+              </span>
+              <span>
+                Year-End Career Fest: Flat 30% Scholarship on all courses
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText("ELITE30");
+                  toast.success("Coupon code ELITE30 copied!");
+                }}
+                className="px-2.5 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-dashed border-blue-400 text-blue-600 dark:text-blue-400 font-bold text-xs cursor-pointer hover:bg-blue-50"
+                title="Click to copy code"
+              >
+                Code: ELITE30
+              </button>
+            </div>
+            <div className="flex items-center gap-3 ml-auto">
+              <button
+                type="button"
+                onClick={() => navigate("/allcourses")}
+                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                Browse Offers →
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowOffer(false)}
+                aria-label="Dismiss offer"
+                className="text-gray-400 hover:text-gray-600 text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       
       {/* Hero Section */}
-      <header className="relative pt-24 pb-12 px-6 md:px-12 max-w-7xl mx-auto flex flex-col md:flex-row items-center gap-8">
+      <header className={`relative ${showOffer ? "pt-10" : "pt-24"} pb-12 px-6 md:px-12 max-w-7xl mx-auto flex flex-col md:flex-row items-center gap-8`}>
         <div className="flex-1 space-y-4 text-center md:text-left">
           <h1 className="text-4xl md:text-5xl font-bold text-gray-900 leading-tight">
             <span className="relative inline-block">
