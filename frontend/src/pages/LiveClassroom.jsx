@@ -913,7 +913,10 @@ function LiveClassroom() {
                   <p className="font-bold text-white">This live class has ended</p>
                   {session.recordingUrl ? (
                     <button
-                      onClick={() => navigate(`/viewlecture/${session.courseId}`)}
+                      onClick={() => {
+                        const targetCourseId = session?.courseId?._id || session?.courseId;
+                        if (targetCourseId) navigate(`/viewlecture/${targetCourseId}`);
+                      }}
                       className="mt-2 px-5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
                     >
                       Watch Recorded Lecture →
@@ -1155,7 +1158,10 @@ function LiveClassroom() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate(`/viewlecture/${session.courseId}`)}
+                    onClick={() => {
+                      const targetCourseId = session?.courseId?._id || session?.courseId;
+                      if (targetCourseId) navigate(`/viewlecture/${targetCourseId}`);
+                    }}
                     className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
                   >
                     View in Course →

@@ -1,5 +1,6 @@
 import uploadOnCloudinary from "../configs/cloudinary.js";
 import { v2 as cloudinary } from "cloudinary";
+import mongoose from "mongoose";
 import Course from "../models/courseModel.js";
 import Lecture from "../models/lectureModel.js";
 import User from "../models/userModel.js";
@@ -181,6 +182,9 @@ export const createLecture = async (req, res) => {
 export const getCourseLecture = async (req, res) => {
   try {
     const { courseId } = req.params;
+    if (!courseId || !mongoose.Types.ObjectId.isValid(courseId)) {
+      return res.status(400).json({ message: "Invalid course ID" });
+    }
     const course = await Course.findById(courseId);
     if (!course) {
       return res.status(404).json({ message: "Course not found" });

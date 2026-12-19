@@ -58,8 +58,10 @@ function Login() {
       navigate("/");
       toast.success("Login successful");
     } catch (error) {
-      if (error?.code !== 'auth/popup-closed-by-user') {
-        toast.error(error.response?.data?.message || "Google login failed. Please try again.");
+      if (error?.code === 'auth/unauthorized-domain') {
+        toast.error("Domain not authorized in Firebase. Add this domain in Firebase Console -> Authentication -> Authorized domains.");
+      } else if (error?.code !== 'auth/popup-closed-by-user' && error?.code !== 'auth/cancelled-popup-request') {
+        toast.error(error.response?.data?.message || error?.message || "Google login failed. Please try again.");
       }
     }
   };

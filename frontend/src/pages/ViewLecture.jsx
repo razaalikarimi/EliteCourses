@@ -20,6 +20,11 @@ function ViewLecture() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!courseId || courseId === 'undefined') {
+      setCourse(null);
+      setLoading(false);
+      return;
+    }
     // Show Redux data immediately if available, then always refresh lectures from API
     const fromRedux = courseData?.find((c) => c._id === courseId);
     if (fromRedux) {
