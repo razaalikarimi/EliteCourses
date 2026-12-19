@@ -122,8 +122,11 @@ The platform follows a standard **client-server architecture** with a REST API b
 - **Custom AI Keys** — Set up a personal OpenAI API key in your Profile settings to bypass platform rate limits and query constraints
 - **Google OAuth** — One-click sign up with Google via Firebase
 - **Secure Payments** — Buy courses with Razorpay (UPI, cards, net banking)
-- **Video Learning** — Smooth in-browser video player for lectures
-- **Progress Tracking** — Know exactly where you left off
+- **Video Learning** — Smooth in-browser video player with Theater Mode and auto-saved personal Lecture Notes
+- **Voice Input & Audio Playback** — Speak queries and doubts with Web Speech API, and listen to AI answers via Text-to-Speech
+- **Quizzes & Completion Certificates** — AI-generated 5-question course assessments with instant grading and printable/PDF completion certificates
+- **Light & Dark Mode** — Persistent theme toggle across the entire platform
+- **Progress Tracking** — Track completed lectures with live completion percentages
 - **Reviews & Ratings** — Leave feedback and star ratings for courses
 
 ### 🧑‍🏫 For Educators
@@ -139,6 +142,7 @@ The platform follows a standard **client-server architecture** with a REST API b
 - **Google OAuth 2.0** via Firebase
 - **Forgot Password** — OTP sent via Gmail, 5-minute expiry
 - **Role-based access control** — `student` vs `educator` routes
+- **API Hardening** — `helmet` security headers, `express-rate-limit` on auth/AI/doubt routes, and configurable `ALLOWED_ORIGINS` CORS
 
 ---
 
@@ -292,10 +296,11 @@ cd backend
 npm install
 ```
 
-Create a `.env` file inside `backend/`:
+Copy `backend/.env.example` to `backend/.env` (or create `.env` inside `backend/`):
 
 ```env
 PORT=8000
+ALLOWED_ORIGINS=http://localhost:5173
 MONGODB_URL=mongodb+srv://<user>:<pass>@cluster.mongodb.net/elitecourses
 
 JWT_SECRET=your_super_secret_jwt_key
@@ -321,7 +326,7 @@ cd ../frontend
 npm install
 ```
 
-Create a `.env` file inside `frontend/`:
+Copy `frontend/.env.example` to `frontend/.env` (or create `.env` inside `frontend/`):
 
 ```env
 VITE_FIREBASE_APIKEY=your_firebase_web_api_key
@@ -382,35 +387,31 @@ npm run dev
 | POST | `/createorder` | Create Razorpay order | ✅ |
 | POST | `/verify` | Verify payment signature | ✅ |
 
-### AI Search — `/api/ai`
+### AI Search & Quizzes — `/api/ai`
 
 | Method | Endpoint | Description | Auth |
 |---|---|---|---|
-| POST | `/search` | OpenAI-powered course search | ❌ |
+| POST | `/search` | Catalog-aware OpenAI course search & recommendations | ❌ |
+| POST | `/quiz` | Generate 5-question MCQ course assessment quiz | ❌ |
 
 ---
 
 ## 🧠 How the AI Search Works
 
-The AI search uses **OpenAI (gpt-4o-mini)** to understand natural language queries and map them to course categories.
+The AI search uses **OpenAI (gpt-4o-mini)** as a strict catalog advisor with real-time published course data from MongoDB:
 
 ```
-User types: "I want to learn machine learning for beginners"
+User asks: "I want to learn machine learning" or "What courses do you offer?"
                           │
                           ▼
-             gpt-4o-mini processes intent
+     Catalog metadata loaded from MongoDB
                           │
                           ▼
-              Returns keyword: "AI/ML" or "Beginner"
+    gpt-4o-mini returns { answer, courseIds[] }
                           │
                           ▼
-         MongoDB query on title, category, level, description
-                          │
-                          ▼
-                 Relevant courses returned
+   Natural spoken summary + matching course cards
 ```
-
-If a direct text match is found first, it's returned immediately. The AI fallback kicks in when the raw search yields no results.
 
 ---
 
@@ -421,6 +422,7 @@ If a direct text match is found first, it's returned immediately. The AI fallbac
 | Variable | Description |
 |---|---|
 | `PORT` | Server port (default: 8000) |
+| `ALLOWED_ORIGINS` | Comma-separated allowed frontend URLs for CORS |
 | `MONGODB_URL` | MongoDB connection string |
 | `JWT_SECRET` | Secret key for JWT signing |
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary account cloud name |
