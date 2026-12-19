@@ -227,6 +227,32 @@ io.on("connection", (socket) => {
     io.to(roomId).emit("hand-cleared", { userId });
   });
 
+  // Native WebRTC Signaling for Live Classroom
+  socket.on("webrtc-student-ready", ({ roomId }) => {
+    if (!roomId) return;
+    socket.to(roomId).emit("webrtc-student-ready", { studentSocketId: socket.id });
+  });
+
+  socket.on("webrtc-host-ready", ({ roomId }) => {
+    if (!roomId) return;
+    socket.to(roomId).emit("webrtc-host-ready", { hostSocketId: socket.id });
+  });
+
+  socket.on("webrtc-offer", ({ targetSocketId, offer }) => {
+    if (!targetSocketId || !offer) return;
+    io.to(targetSocketId).emit("webrtc-offer", { fromSocketId: socket.id, offer });
+  });
+
+  socket.on("webrtc-answer", ({ targetSocketId, answer }) => {
+    if (!targetSocketId || !answer) return;
+    io.to(targetSocketId).emit("webrtc-answer", { fromSocketId: socket.id, answer });
+  });
+
+  socket.on("webrtc-ice-candidate", ({ targetSocketId, candidate }) => {
+    if (!targetSocketId || !candidate) return;
+    io.to(targetSocketId).emit("webrtc-ice-candidate", { fromSocketId: socket.id, candidate });
+  });
+
   socket.on("live-chat-message", ({ roomId, senderName, senderRole, message }) => {
     if (!roomId || !message?.trim()) return;
     io.to(roomId).emit("live-chat-message", {

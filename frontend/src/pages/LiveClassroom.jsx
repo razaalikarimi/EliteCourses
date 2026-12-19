@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import axios from "axios";
@@ -13,10 +13,19 @@ import {
   HiUpload,
   HiLockClosed,
   HiCheckCircle,
+  HiMicrophone,
+  HiDesktopComputer,
 } from "react-icons/hi";
 import Nav from "../components/Nav";
 import { serverUrl } from "../App";
 import { useLive } from "../context/LiveContext";
+
+const ICE_SERVERS = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+  ],
+};
 
 function LiveClassroom() {
   const { roomId } = useParams();
@@ -26,7 +35,7 @@ function LiveClassroom() {
 
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [accessDenied, setAccessDenied] = useState(null); // { type: 'auth' | 'enroll', courseId, message }
+  const [accessDenied, setAccessDenied] = useState(null);
   const [ending, setEnding] = useState(false);
 
   // Real-time classroom state
@@ -36,6 +45,19 @@ function LiveClassroom() {
   const [messages, setMessages] = useState([]);
   const [chatInput, setChatInput] = useState("");
   const chatEndRef = useRef(null);
+
+  // Native WebRTC Media state
+  const [micEnabled, setMicEnabled] = useState(true);
+  const [camEnabled, setCamEnabled] = useState(true);
+  const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [streamReady, setStreamReady] = useState(false);
+  const [remoteConnected, setRemoteConnected] = useState(false);
+
+  const localVideoRef = useRef(null);
+  const remoteVideoRef = useRef(null);
+  const localStreamRef = useRef(null);
+  const peersRef = useRef({}); // { socketId: RTCPeerConnection }
+  const studentPeerRef = useRef(null);
 
   // Recording & Publish-to-Course state
   const [isRecording, setIsRecording] = useState(false);
@@ -49,9 +71,13 @@ function LiveClassroom() {
 
   const mediaRecorderRef = useRef(null);
   const recordedChunksRef = useRef([]);
-  const recordStreamRef = useRef(null);
   const recordTimerRef = useRef(null);
 
+  const isHost = Boolean(
+    userData?._id && session?.educatorId && userData._id === session.educatorId
+  );
+
+  // Fetch session with enrollment/auth check
   useEffect(() => {
     const fetchSession = async () => {
       try {
@@ -75,7 +101,9 @@ function LiveClassroom() {
           setAccessDenied({
             type: "enroll",
             courseId: err.response?.data?.courseId,
-            message: err.response?.data?.message || "Please enroll in this course to attend the live class.",
+            message:
+              err.response?.data?.message ||
+              "Please enroll in this course to attend the live class.",
           });
         } else {
           setSession(null);
@@ -87,9 +115,139 @@ function LiveClassroom() {
     fetchSession();
   }, [roomId]);
 
+  // Host: initialize camera + microphone stream
+  const startHostMedia = useCallback(async () => {
+    if (!isHost || !session?.isLive || localStreamRef.current) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: true,
+      });
+      localStreamRef.current = stream;
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = stream;
+      }
+      setStreamReady(true);
+      socket?.emit("webrtc-host-ready", { roomId });
+    } catch {
+      toast.error("Could not access camera/microphone. Please allow permissions.");
+    }
+  }, [isHost, session?.isLive, socket, roomId]);
+
+  useEffect(() => {
+    if (isHost && session?.isLive) {
+      startHostMedia();
+    }
+  }, [isHost, session?.isLive, startHostMedia]);
+
+  // Cleanup all media & peer connections on unmount
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      Object.values(peersRef.current).forEach((pc) => pc.close());
+      peersRef.current = {};
+      if (studentPeerRef.current) {
+        studentPeerRef.current.close();
+        studentPeerRef.current = null;
+      }
+    };
+  }, []);
+
+  // Socket.IO + Native WebRTC Signaling
   useEffect(() => {
     if (!socket || !roomId || !session) return;
     socket.emit("join-live-room", roomId);
+
+    const createOfferForStudent = async (studentSocketId) => {
+      if (!localStreamRef.current) return;
+      if (peersRef.current[studentSocketId]) {
+        peersRef.current[studentSocketId].close();
+      }
+      const pc = new RTCPeerConnection(ICE_SERVERS);
+      peersRef.current[studentSocketId] = pc;
+
+      localStreamRef.current.getTracks().forEach((track) => {
+        pc.addTrack(track, localStreamRef.current);
+      });
+
+      pc.onicecandidate = (e) => {
+        if (e.candidate) {
+          socket.emit("webrtc-ice-candidate", {
+            targetSocketId: studentSocketId,
+            candidate: e.candidate,
+          });
+        }
+      };
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      socket.emit("webrtc-offer", { targetSocketId: studentSocketId, offer });
+    };
+
+    const handleStudentReady = ({ studentSocketId }) => {
+      if (isHost && localStreamRef.current) {
+        createOfferForStudent(studentSocketId);
+      }
+    };
+
+    const handleHostReady = () => {
+      if (!isHost) {
+        socket.emit("webrtc-student-ready", { roomId });
+      }
+    };
+
+    const handleOffer = async ({ fromSocketId, offer }) => {
+      if (isHost) return;
+      if (studentPeerRef.current) {
+        studentPeerRef.current.close();
+      }
+      const pc = new RTCPeerConnection(ICE_SERVERS);
+      studentPeerRef.current = pc;
+
+      pc.ontrack = (e) => {
+        if (remoteVideoRef.current && e.streams[0]) {
+          remoteVideoRef.current.srcObject = e.streams[0];
+          setRemoteConnected(true);
+        }
+      };
+
+      pc.onicecandidate = (e) => {
+        if (e.candidate) {
+          socket.emit("webrtc-ice-candidate", {
+            targetSocketId: fromSocketId,
+            candidate: e.candidate,
+          });
+        }
+      };
+
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      socket.emit("webrtc-answer", { targetSocketId: fromSocketId, answer });
+    };
+
+    const handleAnswer = async ({ fromSocketId, answer }) => {
+      const pc = peersRef.current[fromSocketId];
+      if (pc) {
+        await pc.setRemoteDescription(new RTCSessionDescription(answer));
+      }
+    };
+
+    const handleIceCandidate = async ({ fromSocketId, candidate }) => {
+      try {
+        if (isHost) {
+          const pc = peersRef.current[fromSocketId];
+          if (pc) await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        } else if (studentPeerRef.current) {
+          await studentPeerRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+        }
+      } catch {
+        // ignore stale ICE candidates
+      }
+    };
 
     const handleMsg = (msg) => setMessages((prev) => [...prev, msg]);
     const handleCount = (payload) => {
@@ -106,37 +264,112 @@ function LiveClassroom() {
       if (payload?.roomId === roomId) {
         toast.info("This live class has ended.");
         setSession((prev) => (prev ? { ...prev, isLive: false } : prev));
+        setRemoteConnected(false);
       }
     };
 
+    socket.on("webrtc-student-ready", handleStudentReady);
+    socket.on("webrtc-host-ready", handleHostReady);
+    socket.on("webrtc-offer", handleOffer);
+    socket.on("webrtc-answer", handleAnswer);
+    socket.on("webrtc-ice-candidate", handleIceCandidate);
     socket.on("live-chat-message", handleMsg);
     socket.on("room-participants", handleCount);
     socket.on("hand-raised", handleHandRaised);
     socket.on("hand-cleared", handleHandCleared);
     socket.on("live-class-ended", handleEnd);
 
+    if (!isHost && session.isLive) {
+      socket.emit("webrtc-student-ready", { roomId });
+    }
+
     return () => {
       socket.emit("leave-live-room", roomId);
+      socket.off("webrtc-student-ready", handleStudentReady);
+      socket.off("webrtc-host-ready", handleHostReady);
+      socket.off("webrtc-offer", handleOffer);
+      socket.off("webrtc-answer", handleAnswer);
+      socket.off("webrtc-ice-candidate", handleIceCandidate);
       socket.off("live-chat-message", handleMsg);
       socket.off("room-participants", handleCount);
       socket.off("hand-raised", handleHandRaised);
       socket.off("hand-cleared", handleHandCleared);
       socket.off("live-class-ended", handleEnd);
     };
-  }, [socket, roomId, session, userData?._id]);
+  }, [socket, roomId, session, isHost, userData?._id]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
-  useEffect(() => {
-    return () => {
-      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
-      if (recordStreamRef.current) {
-        recordStreamRef.current.getTracks().forEach((t) => t.stop());
+  // Host Media Controls
+  const toggleMic = () => {
+    const audioTrack = localStreamRef.current?.getAudioTracks()?.[0];
+    if (!audioTrack) return;
+    audioTrack.enabled = !audioTrack.enabled;
+    setMicEnabled(audioTrack.enabled);
+  };
+
+  const toggleCam = () => {
+    const videoTrack = localStreamRef.current?.getVideoTracks()?.[0];
+    if (!videoTrack) return;
+    videoTrack.enabled = !videoTrack.enabled;
+    setCamEnabled(videoTrack.enabled);
+  };
+
+  const replaceVideoTrackForPeers = async (newTrack) => {
+    Object.values(peersRef.current).forEach((pc) => {
+      const sender = pc.getSenders().find((s) => s.track?.kind === "video");
+      if (sender) sender.replaceTrack(newTrack);
+    });
+  };
+
+  const toggleScreenShare = async () => {
+    if (!localStreamRef.current) return;
+    if (!isScreenSharing) {
+      try {
+        const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+        const screenTrack = screenStream.getVideoTracks()[0];
+        const oldTrack = localStreamRef.current.getVideoTracks()[0];
+        if (oldTrack) oldTrack.stop();
+
+        localStreamRef.current.removeTrack(oldTrack);
+        localStreamRef.current.addTrack(screenTrack);
+        if (localVideoRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+        await replaceVideoTrackForPeers(screenTrack);
+        setIsScreenSharing(true);
+
+        screenTrack.onended = () => {
+          switchBackToCamera();
+        };
+      } catch {
+        toast.info("Screen sharing cancelled.");
       }
-    };
-  }, []);
+    } else {
+      await switchBackToCamera();
+    }
+  };
+
+  const switchBackToCamera = async () => {
+    try {
+      const camStream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      const camTrack = camStream.getVideoTracks()[0];
+      const oldTrack = localStreamRef.current?.getVideoTracks()?.[0];
+      if (oldTrack) oldTrack.stop();
+
+      if (localStreamRef.current) {
+        if (oldTrack) localStreamRef.current.removeTrack(oldTrack);
+        localStreamRef.current.addTrack(camTrack);
+        if (localVideoRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+        await replaceVideoTrackForPeers(camTrack);
+      }
+      setIsScreenSharing(false);
+    } catch {
+      setIsScreenSharing(false);
+    }
+  };
 
   const sendChat = (e) => {
     e?.preventDefault();
@@ -166,26 +399,22 @@ function LiveClassroom() {
     }
   };
 
+  // One-click Recording directly from Host's active live stream (fallback to getDisplayMedia)
   const handleStartRecording = async () => {
     try {
-      const displayStream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: true,
-      });
+      const streamToRecord =
+        localStreamRef.current ||
+        (await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }));
 
       recordedChunksRef.current = [];
-      recordStreamRef.current = displayStream;
-
       const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
         ? "video/webm;codecs=vp9"
         : "video/webm";
-      const recorder = new MediaRecorder(displayStream, { mimeType });
+      const recorder = new MediaRecorder(streamToRecord, { mimeType });
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) {
-          recordedChunksRef.current.push(e.data);
-        }
+        if (e.data && e.data.size > 0) recordedChunksRef.current.push(e.data);
       };
 
       recorder.onstop = () => {
@@ -194,24 +423,16 @@ function LiveClassroom() {
         setRecordedPreviewUrl(URL.createObjectURL(blob));
         setIsRecording(false);
         if (recordTimerRef.current) clearInterval(recordTimerRef.current);
-        displayStream.getTracks().forEach((t) => t.stop());
-        toast.success("Recording saved! You can now upload it to the course.");
-      };
-
-      // Handle user clicking browser "Stop sharing" button
-      displayStream.getVideoTracks()[0].onended = () => {
-        if (recorder.state !== "inactive") recorder.stop();
+        toast.success("Recording saved! Ready to publish to the course.");
       };
 
       recorder.start(1000);
       setIsRecording(true);
       setRecordSeconds(0);
-      recordTimerRef.current = setInterval(() => {
-        setRecordSeconds((s) => s + 1);
-      }, 1000);
-      toast.success("Recording started! Share this tab/screen to capture the class.");
+      recordTimerRef.current = setInterval(() => setRecordSeconds((s) => s + 1), 1000);
+      toast.success("Recording started!");
     } catch {
-      toast.error("Screen recording permission cancelled or unsupported.");
+      toast.error("Could not start recording.");
     }
   };
 
@@ -222,8 +443,10 @@ function LiveClassroom() {
   };
 
   const handleEndLive = async () => {
-    if (isRecording) {
-      handleStopRecording();
+    if (isRecording) handleStopRecording();
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((t) => t.stop());
+      localStreamRef.current = null;
     }
     setEnding(true);
     try {
@@ -279,10 +502,6 @@ function LiveClassroom() {
     return `${m}:${s}`;
   };
 
-  const isHost = userData?._id && session?.educatorId && userData._id === session.educatorId;
-  const displayName = encodeURIComponent(userData?.name || "Learner");
-  const jitsiUrl = `https://meet.jit.si/${encodeURIComponent(roomId)}#config.prejoinPageEnabled=false&userInfo.displayName="${displayName}"`;
-
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex flex-col">
@@ -313,7 +532,9 @@ function LiveClassroom() {
             </button>
           ) : (
             <button
-              onClick={() => navigate(accessDenied.courseId ? `/viewcourse/${accessDenied.courseId}` : "/allcourses")}
+              onClick={() =>
+                navigate(accessDenied.courseId ? `/viewcourse/${accessDenied.courseId}` : "/allcourses")
+              }
               className="px-6 py-2.5 bg-blue-600 text-white rounded-xl font-bold text-sm cursor-pointer"
             >
               View Course & Enroll →
@@ -379,7 +600,6 @@ function LiveClassroom() {
             </div>
           </div>
 
-          {/* Action Controls */}
           <div className="flex flex-wrap items-center gap-2.5">
             {!isHost && session.isLive && (
               <button
@@ -447,30 +667,99 @@ function LiveClassroom() {
           </div>
         )}
 
-        {/* Video + Live Chat Grid */}
+        {/* Native WebRTC Video + Live Chat Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 bg-black rounded-2xl overflow-hidden border border-gray-200 shadow-lg aspect-video">
-            {session.isLive ? (
-              <iframe
-                title="EliteCourses Live Classroom"
-                src={jitsiUrl}
-                allow="camera; microphone; fullscreen; display-capture; autoplay"
-                className="w-full h-full border-0"
-              />
-            ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-2 p-6 text-center">
-                <HiVideoCamera className="w-12 h-12 opacity-40" />
-                <p className="font-bold text-white">This live class has ended</p>
-                {session.recordingUrl ? (
-                  <button
-                    onClick={() => navigate(`/viewlecture/${session.courseId}`)}
-                    className="mt-2 px-5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
-                  >
-                    Watch Recorded Lecture →
-                  </button>
+          <div className="lg:col-span-2 space-y-3">
+            <div className="bg-black rounded-2xl overflow-hidden border border-gray-200 shadow-lg aspect-video relative">
+              {session.isLive ? (
+                isHost ? (
+                  <>
+                    <video
+                      ref={localVideoRef}
+                      autoPlay
+                      muted
+                      playsInline
+                      className="w-full h-full object-contain bg-black"
+                    />
+                    {!streamReady && (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-300 gap-2 bg-black/80">
+                        <HiVideoCamera className="w-10 h-10 opacity-60" />
+                        <p className="text-sm font-bold">Starting your camera & microphone...</p>
+                        <button
+                          onClick={startHostMedia}
+                          className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Enable Camera & Mic
+                        </button>
+                      </div>
+                    )}
+                  </>
                 ) : (
-                  <p className="text-xs">The recording will be available in the course curriculum soon.</p>
-                )}
+                  <>
+                    <video
+                      ref={remoteVideoRef}
+                      autoPlay
+                      playsInline
+                      controls
+                      className="w-full h-full object-contain bg-black"
+                    />
+                    {!remoteConnected && (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-300 gap-2 bg-black/80 p-6 text-center">
+                        <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
+                        <p className="text-sm font-bold text-white">Connecting to {session.educatorName}'s live stream...</p>
+                        <p className="text-xs text-gray-400">Video will appear automatically once the host's camera/screen is active.</p>
+                      </div>
+                    )}
+                  </>
+                )
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-2 p-6 text-center">
+                  <HiVideoCamera className="w-12 h-12 opacity-40" />
+                  <p className="font-bold text-white">This live class has ended</p>
+                  {session.recordingUrl ? (
+                    <button
+                      onClick={() => navigate(`/viewlecture/${session.courseId}`)}
+                      className="mt-2 px-5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Watch Recorded Lecture →
+                    </button>
+                  ) : (
+                    <p className="text-xs">The recording will be available in the course curriculum soon.</p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Host Media Control Bar */}
+            {isHost && session.isLive && (
+              <div className="flex flex-wrap items-center justify-center gap-3 bg-white p-3 rounded-2xl border border-gray-100 shadow-sm">
+                <button
+                  onClick={toggleMic}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer ${
+                    micEnabled ? "bg-gray-100 text-gray-800" : "bg-red-600 text-white"
+                  }`}
+                >
+                  <HiMicrophone className="w-4 h-4" />
+                  {micEnabled ? "Mute Mic" : "Unmute Mic"}
+                </button>
+                <button
+                  onClick={toggleCam}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer ${
+                    camEnabled ? "bg-gray-100 text-gray-800" : "bg-red-600 text-white"
+                  }`}
+                >
+                  <HiVideoCamera className="w-4 h-4" />
+                  {camEnabled ? "Turn Off Camera" : "Turn On Camera"}
+                </button>
+                <button
+                  onClick={toggleScreenShare}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer ${
+                    isScreenSharing ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-800 hover:bg-blue-50 hover:text-blue-600"
+                  }`}
+                >
+                  <HiDesktopComputer className="w-4 h-4" />
+                  {isScreenSharing ? "Stop Screen Share" : "Share Screen"}
+                </button>
               </div>
             )}
           </div>
