@@ -72,7 +72,7 @@ export const LiveProvider = ({ children }) => {
   useEffect(() => {
     const socket = io(serverUrl, {
       withCredentials: true,
-      transports: ["polling", "websocket"],
+      transports: ["websocket"],
     });
     socketRef.current = socket;
 

@@ -363,6 +363,17 @@ function LiveClassroom() {
     };
   }, [socket, roomId, session, isHost, userData?._id, userData?.name, userData?.role, navigate]);
 
+  // Student: retry webrtc-student-ready every 3s until live stream connects
+  useEffect(() => {
+    if (!socket || !roomId || !session?.isLive || isHost || remoteConnected) return;
+    const retryId = setInterval(() => {
+      if (socket.connected) {
+        socket.emit("webrtc-student-ready", { roomId });
+      }
+    }, 3000);
+    return () => clearInterval(retryId);
+  }, [socket, roomId, session?.isLive, isHost, remoteConnected]);
+
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
@@ -587,10 +598,14 @@ function LiveClassroom() {
         }
       );
 
-      const uploadedUrl = cloudRes.data?.secure_url;
-      if (!uploadedUrl) {
+      const rawUrl = cloudRes.data?.secure_url;
+      if (!rawUrl) {
         throw new Error("Cloudinary did not return a video URL");
       }
+      // Request MP4 delivery from Cloudinary so recorded WebM has exact duration & smooth seeking
+      const uploadedUrl = rawUrl.includes("/video/upload/")
+        ? rawUrl.replace("/video/upload/", "/video/upload/f_mp4/")
+        : rawUrl;
 
       // 3. Save lecture in MongoDB
       await axios.post(
