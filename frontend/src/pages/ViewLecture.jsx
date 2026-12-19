@@ -50,6 +50,14 @@ function ViewLecture() {
   }, [courseId, courseData]);
 
   const [selectedLecture, setSelectedLecture] = useState(null);
+  const [showNotesModal, setShowNotesModal] = useState(false);
+  const lectureNotesViewUrl =
+    selectedLecture?._id && selectedLecture?.notesUrl
+      ? `${serverUrl}/api/course/lecture-notes/${selectedLecture._id}`
+      : '';
+  const lectureNotesDownloadUrl = lectureNotesViewUrl ? `${lectureNotesViewUrl}?download=1` : '';
+  const isPdfNotes =
+    (selectedLecture?.notesName || selectedLecture?.notesUrl || '').toLowerCase().includes('.pdf');
   const storageKey = `elite_progress_${userData?._id || 'guest'}_${courseId}`;
   const [completedIds, setCompletedIds] = useState(() => {
     try {
@@ -297,15 +305,22 @@ function ViewLecture() {
                 <div className="text-xs font-semibold text-gray-500">
                   Teacher Notes: <span className="text-gray-900 font-bold">{selectedLecture.notesName || 'Lecture Notes'}</span>
                 </div>
-                <a
-                  href={selectedLecture.notesUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-sm"
-                >
-                  📄 Download Lecture Notes
-                </a>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowNotesModal(true)}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition cursor-pointer"
+                  >
+                    👁️ View Notes
+                  </button>
+                  <a
+                    href={lectureNotesDownloadUrl}
+                    download={selectedLecture.notesName || 'lecture-notes.pdf'}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-sm"
+                  >
+                    📄 Download Notes
+                  </a>
+                </div>
               </div>
             )}
           </div>
@@ -529,6 +544,68 @@ function ViewLecture() {
               >
                 Print / Save as PDF
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Teacher Lecture Notes Viewer Modal */}
+      {showNotesModal && lectureNotesViewUrl && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 md:p-6">
+          <div className="bg-white rounded-3xl w-full max-w-5xl h-[88vh] flex flex-col shadow-2xl overflow-hidden border border-gray-100">
+            <div className="px-6 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3 bg-gray-50">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-gray-900 truncate">
+                  {selectedLecture?.notesName || 'Lecture Notes'}
+                </h3>
+                <p className="text-xs text-gray-500 truncate">{selectedLecture?.lectureTitle}</p>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <a
+                  href={lectureNotesViewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-bold transition"
+                >
+                  Open in Tab ↗
+                </a>
+                <a
+                  href={lectureNotesDownloadUrl}
+                  download={selectedLecture?.notesName || 'lecture-notes.pdf'}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition"
+                >
+                  📄 Download
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowNotesModal(false)}
+                  className="w-8 h-8 rounded-xl bg-gray-200/70 hover:bg-gray-200 text-gray-700 font-bold text-sm cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 bg-gray-100 overflow-hidden">
+              {isPdfNotes ? (
+                <iframe
+                  src={lectureNotesViewUrl}
+                  title={selectedLecture?.notesName || 'Lecture Notes'}
+                  className="w-full h-full border-0"
+                />
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center p-8 text-center space-y-4">
+                  <p className="text-sm font-semibold text-gray-700">
+                    Preview is available for PDF files. Click below to download and open this document:
+                  </p>
+                  <a
+                    href={lectureNotesDownloadUrl}
+                    download={selectedLecture?.notesName || 'lecture-notes'}
+                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition"
+                  >
+                    📄 Download {selectedLecture?.notesName || 'Notes'}
+                  </a>
+                </div>
+              )}
             </div>
           </div>
         </div>

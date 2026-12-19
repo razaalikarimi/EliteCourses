@@ -1,4 +1,6 @@
 import uploadOnCloudinary from "../configs/cloudinary.js";
+import { v2 as cloudinary } from "cloudinary";
+import { Readable } from "stream";
 import Course from "../models/courseModel.js";
 import Lecture from "../models/lectureModel.js";
 import User from "../models/userModel.js";
@@ -281,5 +283,65 @@ export const getCreatorById = async (req, res) => {
   } catch (error) {
     console.error("Error fetching user by ID:", error);
     res.status(500).json({ message: "get Creator error" });
+  }
+};
+
+export const getLectureNotes = async (req, res) => {
+  try {
+    const { lectureId } = req.params;
+    const lecture = await Lecture.findById(lectureId).select("notesUrl notesName lectureTitle");
+    if (!lecture || !lecture.notesUrl) {
+      return res.status(404).json({ message: "Lecture notes not found" });
+    }
+
+    let fetchUrl = lecture.notesUrl;
+    const cloudMatch = lecture.notesUrl.match(
+      /res\.cloudinary\.com\/[^/]+\/(image|raw|video)\/upload\/(?:v\d+\/)?(.+)$/i
+    );
+
+    if (cloudMatch) {
+      cloudinary.config({
+        cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+        api_key: process.env.CLOUDINARY_API_KEY,
+        api_secret: process.env.CLOUDINARY_API_SECRET,
+      });
+
+      const resourceType = cloudMatch[1].toLowerCase();
+      const assetPath = decodeURIComponent(cloudMatch[2].split("?")[0]);
+      let publicId = assetPath;
+      let format = "";
+
+      if (resourceType !== "raw") {
+        const lastDot = assetPath.lastIndexOf(".");
+        if (lastDot > 0) {
+          publicId = assetPath.slice(0, lastDot);
+          format = assetPath.slice(lastDot + 1);
+        }
+      }
+
+      fetchUrl = cloudinary.utils.private_download_url(publicId, format, {
+        resource_type: resourceType,
+        type: "upload",
+      });
+    }
+
+    const upstream = await fetch(fetchUrl);
+    if (!upstream.ok || !upstream.body) {
+      return res.status(upstream.status || 502).json({ message: "Unable to load lecture notes" });
+    }
+
+    const rawFileName = (lecture.notesName || `${lecture.lectureTitle || "lecture-notes"}.pdf`).replace(/["\r\n]/g, "");
+    const isDownload = req.query.download === "1";
+    const isPdf = rawFileName.toLowerCase().endsWith(".pdf") || lecture.notesUrl.toLowerCase().includes(".pdf");
+    const contentType = upstream.headers.get("content-type") || (isPdf ? "application/pdf" : "application/octet-stream");
+
+    res.setHeader("Content-Type", isPdf ? "application/pdf" : contentType);
+    res.setHeader("Content-Disposition", `${isDownload ? "attachment" : "inline"}; filename="${rawFileName}"`);
+    res.setHeader("Cache-Control", "private, max-age=300");
+
+    Readable.fromWeb(upstream.body).pipe(res);
+  } catch (error) {
+    console.error("getLectureNotes error:", error);
+    return res.status(500).json({ message: "Failed to fetch lecture notes" });
   }
 };

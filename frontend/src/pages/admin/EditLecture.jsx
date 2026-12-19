@@ -179,7 +179,7 @@ function EditLecture() {
                     Current Notes: {selectedLecture.notesName || 'Lecture Notes'}
                   </span>
                   <a
-                    href={selectedLecture.notesUrl}
+                    href={`${serverUrl}/api/course/lecture-notes/${selectedLecture._id}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-blue-600 font-bold hover:underline shrink-0"

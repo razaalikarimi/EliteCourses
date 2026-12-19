@@ -1,6 +1,6 @@
 import express from "express"
 import isAuth from "../middlewares/isAuth.js"
-import { createCourse, createLecture, editCourse, editLecture, getCourseById, getCourseLecture, getCreatorById, getCreatorCourses, getPublishedCourses, removeCourse, removeLecture } from "../controllers/courseController.js"
+import { createCourse, createLecture, editCourse, editLecture, getCourseById, getCourseLecture, getCreatorById, getCreatorCourses, getLectureNotes, getPublishedCourses, removeCourse, removeLecture } from "../controllers/courseController.js"
 import upload from "../middlewares/multer.js"
 
 let courseRouter = express.Router()
@@ -23,6 +23,7 @@ courseRouter.post(
   editLecture
 )
 courseRouter.delete("/removelecture/:lectureId",isAuth,removeLecture)
+courseRouter.get("/lecture-notes/:lectureId", getLectureNotes)
 courseRouter.post("/getcreator",isAuth,getCreatorById)
 
 
