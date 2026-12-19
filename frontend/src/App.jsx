@@ -11,29 +11,43 @@ import getCouseData from "./customHooks/getCouseData";
 import getCreatorCourseData from "./customHooks/getCreatorCourseData";
 import getAllReviews from "./customHooks/getAllReviews";
 
-const NewDashboard = lazy(() => import("./pages/NewDashboard"));
-const Login = lazy(() => import("./pages/Login"));
-const SignUp = lazy(() => import("./pages/SignUp"));
-const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
-const Profile = lazy(() => import("./pages/Profile"));
-const EditProfile = lazy(() => import("./pages/EditProfile"));
-const AllCouses = lazy(() => import("./pages/AllCouses"));
-const ViewCourse = lazy(() => import("./pages/ViewCourse"));
-const EnrolledCourse = lazy(() => import("./pages/EnrolledCourse"));
-const ViewLecture = lazy(() => import("./pages/ViewLecture"));
-const SearchWithAi = lazy(() => import("./pages/SearchWithAi"));
-const MyDoubts = lazy(() => import("./pages/MyDoubts"));
+const lazyWithRetry = (importer) =>
+  lazy(() =>
+    importer().catch((err) => {
+      const hasReloaded = sessionStorage.getItem("elite_chunk_reloaded");
+      if (!hasReloaded) {
+        sessionStorage.setItem("elite_chunk_reloaded", "1");
+        window.location.reload();
+        return new Promise(() => {});
+      }
+      sessionStorage.removeItem("elite_chunk_reloaded");
+      throw err;
+    })
+  );
 
-const Dashboard = lazy(() => import("./pages/admin/Dashboard"));
-const Courses = lazy(() => import("./pages/admin/Courses"));
-const AddCourses = lazy(() => import("./pages/admin/AddCourses"));
-const CreateCourse = lazy(() => import("./pages/admin/CreateCourse"));
-const CreateLecture = lazy(() => import("./pages/admin/CreateLecture"));
-const EditLecture = lazy(() => import("./pages/admin/EditLecture"));
-const EscalatedDoubts = lazy(() => import("./pages/admin/EscalatedDoubts"));
-const Ingest = lazy(() => import("./pages/admin/Ingest"));
-const LiveClassroom = lazy(() => import("./pages/LiveClassroom"));
-const FloatingChat = lazy(() => import("./components/FloatingChat"));
+const NewDashboard = lazyWithRetry(() => import("./pages/NewDashboard"));
+const Login = lazyWithRetry(() => import("./pages/Login"));
+const SignUp = lazyWithRetry(() => import("./pages/SignUp"));
+const ForgotPassword = lazyWithRetry(() => import("./pages/ForgotPassword"));
+const Profile = lazyWithRetry(() => import("./pages/Profile"));
+const EditProfile = lazyWithRetry(() => import("./pages/EditProfile"));
+const AllCouses = lazyWithRetry(() => import("./pages/AllCouses"));
+const ViewCourse = lazyWithRetry(() => import("./pages/ViewCourse"));
+const EnrolledCourse = lazyWithRetry(() => import("./pages/EnrolledCourse"));
+const ViewLecture = lazyWithRetry(() => import("./pages/ViewLecture"));
+const SearchWithAi = lazyWithRetry(() => import("./pages/SearchWithAi"));
+const MyDoubts = lazyWithRetry(() => import("./pages/MyDoubts"));
+
+const Dashboard = lazyWithRetry(() => import("./pages/admin/Dashboard"));
+const Courses = lazyWithRetry(() => import("./pages/admin/Courses"));
+const AddCourses = lazyWithRetry(() => import("./pages/admin/AddCourses"));
+const CreateCourse = lazyWithRetry(() => import("./pages/admin/CreateCourse"));
+const CreateLecture = lazyWithRetry(() => import("./pages/admin/CreateLecture"));
+const EditLecture = lazyWithRetry(() => import("./pages/admin/EditLecture"));
+const EscalatedDoubts = lazyWithRetry(() => import("./pages/admin/EscalatedDoubts"));
+const Ingest = lazyWithRetry(() => import("./pages/admin/Ingest"));
+const LiveClassroom = lazyWithRetry(() => import("./pages/LiveClassroom"));
+const FloatingChat = lazyWithRetry(() => import("./components/FloatingChat"));
 
 export const serverUrl = import.meta.env.MODE === "development" ? `http://${window.location.hostname}:8000` : "https://elitecoursesb.onrender.com";
 
