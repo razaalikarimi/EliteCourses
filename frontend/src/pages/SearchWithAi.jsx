@@ -203,6 +203,42 @@ function SearchWithAi() {
             </div>
           )}
 
+          {/* Suggested Prompt Chips */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <span className="text-xs font-semibold text-gray-400 mr-1">Try asking:</span>
+            {[
+              "What courses do you offer?",
+              "Web Development",
+              "AI & Machine Learning",
+              "App Development",
+            ].map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                disabled={loading}
+                onClick={() => {
+                  setInput(chip);
+                  handleRecommendation(chip);
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-white border border-gray-200 text-xs font-semibold text-gray-600 hover:border-blue-300 hover:text-blue-600 hover:bg-blue-50/50 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+
+          {loading && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
+              {[1, 2].map((n) => (
+                <div key={n} className="p-6 bg-white rounded-2xl border border-gray-100 shadow-sm space-y-3 animate-pulse">
+                  <div className="h-3 w-24 bg-blue-100 rounded" />
+                  <div className="h-5 w-3/4 bg-gray-200 rounded" />
+                  <div className="h-4 w-full bg-gray-100 rounded" />
+                </div>
+              ))}
+            </div>
+          )}
+
           {errorMsg && (
             <div className="text-center">
               <p className="text-red-600 font-medium text-sm">{errorMsg}</p>

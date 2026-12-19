@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
-import { FaPlayCircle, FaCheckCircle, FaAward, FaClipboardCheck } from 'react-icons/fa';
+import { FaPlayCircle, FaCheckCircle, FaAward, FaClipboardCheck, FaExpandAlt, FaCompressAlt, FaStickyNote } from 'react-icons/fa';
 import { FaArrowLeftLong } from "react-icons/fa6";
 import Nav from '../components/Nav';
 import axios from 'axios';
@@ -77,6 +77,31 @@ function ViewLecture() {
     }
   });
   const [showCertificate, setShowCertificate] = useState(false);
+  const [theaterMode, setTheaterMode] = useState(false);
+  const [noteText, setNoteText] = useState('');
+
+  useEffect(() => {
+    if (!selectedLecture?._id) {
+      setNoteText('');
+      return;
+    }
+    try {
+      const saved = localStorage.getItem(`elite_note_${userData?._id || 'guest'}_${selectedLecture._id}`);
+      setNoteText(saved || '');
+    } catch {
+      setNoteText('');
+    }
+  }, [selectedLecture?._id, userData?._id]);
+
+  const handleSaveNote = (val) => {
+    setNoteText(val);
+    if (!selectedLecture?._id) return;
+    try {
+      localStorage.setItem(`elite_note_${userData?._id || 'guest'}_${selectedLecture._id}`, val);
+    } catch {
+      // ignore storage quota errors
+    }
+  };
 
   const toggleLectureComplete = (lectureId) => {
     if (!lectureId) return;
@@ -185,24 +210,34 @@ function ViewLecture() {
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <Nav />
       
-      <main className="flex-1 max-w-7xl mx-auto w-full pt-32 pb-12 px-6 md:px-12 flex flex-col lg:flex-row gap-8">
+      <main className={`flex-1 max-w-7xl mx-auto w-full pt-32 pb-12 px-6 md:px-12 flex flex-col ${theaterMode ? '' : 'lg:flex-row'} gap-8`}>
         {/* Left - Video & Info */}
         <div className="flex-1 space-y-8">
-          <div className="space-y-4">
-            <button 
-              onClick={() => navigate(-1)}
-              className="flex items-center gap-2 text-gray-500 hover:text-gray-900 transition-colors font-medium text-sm"
-            >
-              <FaArrowLeftLong /> Back to course
-            </button>
-            <h1 className="text-2xl md:text-3xl font-bold text-gray-900 leading-tight">
-              {course?.title}
-            </h1>
-            <div className="flex items-center gap-4 text-sm font-bold text-gray-400 uppercase tracking-wider">
-              <span>{course?.category}</span>
-              <span>•</span>
-              <span>{course?.level || 'All Levels'}</span>
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-4">
+              <button 
+                onClick={() => navigate(-1)}
+                className="flex items-center gap-2 text-gray-500 hover:text-gray-900 transition-colors font-medium text-sm"
+              >
+                <FaArrowLeftLong /> Back to course
+              </button>
+              <h1 className="text-2xl md:text-3xl font-bold text-gray-900 leading-tight">
+                {course?.title}
+              </h1>
+              <div className="flex items-center gap-4 text-sm font-bold text-gray-400 uppercase tracking-wider">
+                <span>{course?.category}</span>
+                <span>•</span>
+                <span>{course?.level || 'All Levels'}</span>
+              </div>
             </div>
+            <button
+              onClick={() => setTheaterMode((prev) => !prev)}
+              title={theaterMode ? 'Exit Theater Mode' : 'Theater Mode'}
+              className="hidden lg:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-gray-200 text-xs font-bold text-gray-600 hover:border-blue-300 hover:text-blue-600 shadow-xs transition-all cursor-pointer"
+            >
+              {theaterMode ? <FaCompressAlt size={12} /> : <FaExpandAlt size={12} />}
+              {theaterMode ? 'Default View' : 'Theater Mode'}
+            </button>
           </div>
 
           <div className="aspect-video bg-black rounded-3xl overflow-hidden shadow-2xl shadow-blue-100/50 border border-gray-100">
@@ -248,10 +283,29 @@ function ViewLecture() {
               {selectedLecture?.description || "In this session, we'll go through the core concepts of this topic."}
             </p>
           </div>
+
+          {/* Lecture Personal Notes */}
+          {selectedLecture?._id && (
+            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
+                  <FaStickyNote className="text-amber-500" />
+                  My Lecture Notes
+                </div>
+                <span className="text-[11px] font-medium text-gray-400">Auto-saved locally</span>
+              </div>
+              <textarea
+                value={noteText}
+                onChange={(e) => handleSaveNote(e.target.value)}
+                placeholder="Write key takeaways or timestamps for this lecture..."
+                className="w-full h-24 resize-none rounded-xl border border-gray-200 bg-gray-50/70 p-3 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-blue-400 focus:bg-white transition-all"
+              />
+            </div>
+          )}
         </div>
 
         {/* Right - Curriculum */}
-        <div className="lg:w-96 space-y-6">
+        <div className={`${theaterMode ? 'w-full' : 'lg:w-96'} space-y-6`}>
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden sticky top-32">
             <div className="p-6 border-b border-gray-50 bg-gray-50/50 space-y-3">
               <div className="flex items-center justify-between">

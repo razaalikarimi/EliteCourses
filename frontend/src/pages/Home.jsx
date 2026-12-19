@@ -95,6 +95,23 @@ function Home() {
         </div>
       </header>
 
+      {/* Trust & Stats Strip */}
+      <section className="max-w-7xl mx-auto px-6 md:px-12 pb-10">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-gradient-to-r from-blue-50/70 via-indigo-50/60 to-emerald-50/60 border border-blue-100/80 rounded-2xl p-5 shadow-sm">
+          {[
+            { value: "10,000+", label: "Active Learners" },
+            { value: "4.8 ★", label: "Average Rating" },
+            { value: "24/7", label: "AI Doubt Tutor" },
+            { value: "Verified", label: "Course Certificates" },
+          ].map((stat, idx) => (
+            <div key={idx} className="text-center md:text-left px-2">
+              <p className="text-xl md:text-2xl font-black text-gray-900">{stat.value}</p>
+              <p className="text-xs font-semibold text-gray-500 mt-0.5">{stat.label}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <div className="bg-gray-50 border-y border-gray-100 py-8">
         <Logos />
       </div>

@@ -15,26 +15,61 @@ const statusConfig = {
   escalated: { label: "Escalated", color: "bg-amber-100 text-amber-700", dot: "bg-amber-500" },
 }
 
-// Renders message — detects all URLs and shows styled clickable resource buttons
+// Renders message — detects fenced code blocks, bold text, and URLs
 const renderMessage = (text) => {
-  // Match any URL starting with http, optionally prefixed by Source: or Link:
   const urlRegex = /(?:Source:\s*|Link:\s*)?(https?:\/\/[^\s]+)/gi
-  // Extract unique URLs
   const allSources = [...new Set([...text.matchAll(urlRegex)].map((m) => m[1]))]
-  // Remove URLs from main text
   const mainText = text.replace(urlRegex, "").trim()
 
-  // Parse **bold** text manually
-  const formattedText = mainText.split(/(\*\*.*?\*\*)/g).map((part, index) => {
-    if (part.startsWith('**') && part.endsWith('**')) {
-      return <strong key={index} className="font-bold text-slate-900">{part.slice(2, -2)}</strong>;
-    }
-    return part;
-  });
+  const formatInline = (chunk, keyPrefix) =>
+    chunk.split(/(\*\*.*?\*\*)/g).map((part, index) => {
+      if (part.startsWith("**") && part.endsWith("**")) {
+        return <strong key={`${keyPrefix}-${index}`} className="font-bold text-slate-900">{part.slice(2, -2)}</strong>
+      }
+      return part
+    })
+
+  // Split by fenced code blocks ```lang ... ```
+  const blocks = mainText.split(/(```[\s\S]*?```)/g)
 
   return (
     <>
-      <span style={{ whiteSpace: "pre-wrap" }}>{formattedText}</span>
+      <div className="space-y-2">
+        {blocks.map((block, idx) => {
+          if (block.startsWith("```") && block.endsWith("```")) {
+            const inner = block.slice(3, -3)
+            const firstNewline = inner.indexOf("\n")
+            const lang = firstNewline !== -1 ? inner.slice(0, firstNewline).trim() : ""
+            const code = firstNewline !== -1 ? inner.slice(firstNewline + 1) : inner
+            return (
+              <div key={idx} className="rounded-xl overflow-hidden bg-slate-900 text-slate-100 text-xs my-2 border border-slate-800">
+                <div className="flex items-center justify-between px-3 py-1.5 bg-slate-800/80 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <span>{lang || "code"}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(code)
+                      toast.success("Code copied!")
+                    }}
+                    className="text-slate-300 hover:text-white cursor-pointer"
+                  >
+                    Copy
+                  </button>
+                </div>
+                <pre className="p-3 overflow-x-auto font-mono leading-relaxed">
+                  <code>{code}</code>
+                </pre>
+              </div>
+            )
+          }
+          if (!block.trim()) return null
+          return (
+            <span key={idx} style={{ whiteSpace: "pre-wrap" }}>
+              {formatInline(block, idx)}
+            </span>
+          )
+        })}
+      </div>
       {allSources.length > 0 && (
         <div className="flex flex-wrap gap-2 mt-3">
           {allSources.map((url, i) => (
