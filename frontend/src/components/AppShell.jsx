@@ -22,9 +22,11 @@ import {
   HiExclamation,
   HiMoon,
   HiSun,
+  HiBell,
 } from 'react-icons/hi';
 import FloatingChat from './FloatingChat';
 import { useTheme } from '../context/ThemeContext';
+import { useLive } from '../context/LiveContext';
 
 const AppShell = ({ children, noPadding = false }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -34,6 +36,8 @@ const AppShell = ({ children, noPadding = false }) => {
   const dispatch = useDispatch();
   const { userData } = useSelector((state) => state.user);
   const { theme, toggleTheme } = useTheme();
+  const { activeLiveClasses, notifications, unreadCount, markAllRead } = useLive();
+  const [showNotif, setShowNotif] = useState(false);
 
   const navItems = [
     { id: 'home', icon: HiHome, label: 'Dashboard', path: '/' },
@@ -173,6 +177,58 @@ const AppShell = ({ children, noPadding = false }) => {
           </div>
 
           <div className="flex items-center gap-4">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNotif((prev) => !prev);
+                  markAllRead();
+                }}
+                title="Live Class Notifications"
+                aria-label="Notifications"
+                className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer relative"
+              >
+                <HiBell className="w-5 h-5" />
+                {(unreadCount > 0 || activeLiveClasses.length > 0) && (
+                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center animate-pulse">
+                    {unreadCount || activeLiveClasses.length}
+                  </span>
+                )}
+              </button>
+
+              {showNotif && (
+                <div className="absolute top-[calc(100%+12px)] right-0 w-72 bg-white rounded-2xl border border-slate-100 shadow-xl p-3 z-50 space-y-2">
+                  <div className="flex items-center justify-between px-1 pb-2 border-b border-slate-100">
+                    <span className="text-xs font-bold text-slate-900">Live Notifications</span>
+                    {activeLiveClasses.length > 0 && (
+                      <span className="text-[10px] font-bold text-red-500 uppercase">
+                        {activeLiveClasses.length} Live Now
+                      </span>
+                    )}
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="text-xs text-slate-400 text-center py-4">No live classes right now.</p>
+                  ) : (
+                    <div className="max-h-60 overflow-y-auto space-y-1.5">
+                      {notifications.slice(0, 6).map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            setShowNotif(false);
+                            navigate(`/live/${n.roomId}`);
+                          }}
+                          className="w-full text-left p-2.5 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                        >
+                          <p className="text-xs font-bold text-slate-900">{n.title}</p>
+                          <p className="text-[11px] text-slate-500 line-clamp-1">{n.subtitle}</p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
             <button
               type="button"
               onClick={toggleTheme}

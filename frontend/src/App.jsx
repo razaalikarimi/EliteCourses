@@ -32,6 +32,7 @@ const CreateLecture = lazy(() => import("./pages/admin/CreateLecture"));
 const EditLecture = lazy(() => import("./pages/admin/EditLecture"));
 const EscalatedDoubts = lazy(() => import("./pages/admin/EscalatedDoubts"));
 const Ingest = lazy(() => import("./pages/admin/Ingest"));
+const LiveClassroom = lazy(() => import("./pages/LiveClassroom"));
 const FloatingChat = lazy(() => import("./components/FloatingChat"));
 
 export const serverUrl = import.meta.env.MODE === "development" ? `http://${window.location.hostname}:8000` : "https://elitecoursesb.onrender.com";
@@ -163,6 +164,10 @@ function App() {
           <Route
             path="/admin/ingest"
             element={<EducatorRoute><Ingest /></EducatorRoute>}
+          />
+          <Route
+            path="/live/:roomId"
+            element={<LiveClassroom />}
           />
         </Routes>
         <FloatingChat />

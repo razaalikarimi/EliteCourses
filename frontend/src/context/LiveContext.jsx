@@ -1,0 +1,112 @@
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { io } from "socket.io-client";
+import axios from "axios";
+import { toast } from "react-toastify";
+import { useNavigate } from "react-router-dom";
+import { serverUrl } from "../App";
+
+const LiveContext = createContext({
+  activeLiveClasses: [],
+  notifications: [],
+  unreadCount: 0,
+  markAllRead: () => {},
+  socket: null,
+});
+
+export const LiveProvider = ({ children }) => {
+  const [activeLiveClasses, setActiveLiveClasses] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const socketRef = useRef(null);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    // Load any currently active live classes on initial mount
+    const fetchActive = async () => {
+      try {
+        const res = await axios.get(`${serverUrl}/api/live/active`, { timeout: 10000 });
+        const list = res.data?.liveClasses || [];
+        setActiveLiveClasses(list);
+        if (list.length > 0) {
+          setNotifications(
+            list.map((lc) => ({
+              id: lc.roomId,
+              title: `${lc.educatorName} is LIVE`,
+              subtitle: `${lc.courseTitle}: ${lc.title}`,
+              roomId: lc.roomId,
+              createdAt: lc.startedAt,
+            }))
+          );
+          setUnreadCount(list.length);
+        }
+      } catch {
+        // silent fail if backend is waking up
+      }
+    };
+    fetchActive();
+
+    const socket = io(serverUrl, {
+      withCredentials: true,
+      transports: ["websocket", "polling"],
+    });
+    socketRef.current = socket;
+
+    socket.on("live-class-started", (liveClass) => {
+      if (!liveClass?.roomId) return;
+      setActiveLiveClasses((prev) => [
+        liveClass,
+        ...prev.filter((item) => item.roomId !== liveClass.roomId),
+      ]);
+      setNotifications((prev) => [
+        {
+          id: `${liveClass.roomId}-${Date.now()}`,
+          title: `🔴 ${liveClass.educatorName} started a Live Class`,
+          subtitle: `${liveClass.courseTitle} — ${liveClass.title}`,
+          roomId: liveClass.roomId,
+          createdAt: liveClass.startedAt || new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      setUnreadCount((prev) => prev + 1);
+
+      toast.info(
+        <div
+          onClick={() => navigate(`/live/${liveClass.roomId}`)}
+          className="cursor-pointer"
+        >
+          <p className="font-bold text-sm">🔴 {liveClass.educatorName} is LIVE!</p>
+          <p className="text-xs opacity-90">{liveClass.courseTitle}: {liveClass.title}</p>
+          <p className="text-xs font-bold underline mt-1">Click to Join Live Class →</p>
+        </div>,
+        { autoClose: 10000 }
+      );
+    });
+
+    socket.on("live-class-ended", ({ roomId }) => {
+      if (!roomId) return;
+      setActiveLiveClasses((prev) => prev.filter((item) => item.roomId !== roomId));
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [navigate]);
+
+  const markAllRead = () => setUnreadCount(0);
+
+  return (
+    <LiveContext.Provider
+      value={{
+        activeLiveClasses,
+        notifications,
+        unreadCount,
+        markAllRead,
+        socket: socketRef.current,
+      }}
+    >
+      {children}
+    </LiveContext.Provider>
+  );
+};
+
+export const useLive = () => useContext(LiveContext);

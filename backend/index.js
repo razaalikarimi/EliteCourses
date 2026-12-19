@@ -75,6 +75,8 @@
 
 
 import express from "express";
+import http from "http";
+import { Server } from "socket.io";
 import dotenv from "dotenv";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
@@ -89,6 +91,7 @@ import aiRouter from "./routes/aiRoute.js";
 import reviewRouter from "./routes/reviewRoute.js";
 import doubtRouter from "./routes/doubtRoute.js";
 import ingestRouter from "./routes/ingestRoute.js";
+import liveRouter from "./routes/liveRoute.js";
 
 dotenv.config();
 
@@ -169,6 +172,7 @@ app.use("/api/ai", aiLimiter, aiRouter);
 app.use("/api/review", reviewRouter);
 app.use("/api/doubt", aiLimiter, doubtRouter);
 app.use("/api/ingest", ingestRouter);
+app.use("/api/live", liveRouter);
 
 // Health Check
 app.get("/", (req, res) => {
@@ -178,12 +182,48 @@ app.get("/", (req, res) => {
   });
 });
 
+// HTTP + Socket.IO Server
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error("Not allowed by CORS"));
+    },
+    credentials: true,
+  },
+});
+
+app.set("io", io);
+
+io.on("connection", (socket) => {
+  socket.on("join-live-room", (roomId) => {
+    if (roomId) socket.join(roomId);
+  });
+
+  socket.on("leave-live-room", (roomId) => {
+    if (roomId) socket.leave(roomId);
+  });
+
+  socket.on("live-chat-message", ({ roomId, senderName, senderRole, message }) => {
+    if (!roomId || !message?.trim()) return;
+    io.to(roomId).emit("live-chat-message", {
+      senderName: senderName || "Participant",
+      senderRole: senderRole || "student",
+      message: message.trim(),
+      createdAt: new Date().toISOString(),
+    });
+  });
+});
+
 // Start Server
 const startServer = async () => {
   try {
     await connectDb();
 
-    app.listen(port, () => {
+    server.listen(port, () => {
       console.log(`Server running on port ${port}`);
     });
   } catch (error) {

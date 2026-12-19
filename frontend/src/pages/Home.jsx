@@ -14,18 +14,45 @@ import ReviewPage from "../components/ReviewPage";
 import Footer from "../components/Footer";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
+import { useLive } from "../context/LiveContext";
 
 function Home() {
   const navigate = useNavigate();
   const [showOffer, setShowOffer] = useState(true);
+  const { activeLiveClasses } = useLive();
 
   return (
     <div className="w-full min-h-screen bg-white">
       <Nav />
 
+      {/* Live Class Banner */}
+      {activeLiveClasses.length > 0 && (
+        <div className="pt-22 px-6 md:px-12 max-w-7xl mx-auto">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-red-500/10 border border-red-500/30">
+            <div className="flex items-center gap-2.5 text-xs md:text-sm font-semibold text-gray-900">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-wider">
+                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                LIVE NOW
+              </span>
+              <span>
+                {activeLiveClasses[0].educatorName} is teaching{" "}
+                <strong>{activeLiveClasses[0].title}</strong> ({activeLiveClasses[0].courseTitle})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(`/live/${activeLiveClasses[0].roomId}`)}
+              className="px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
+            >
+              Join Live Class →
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Career Fest Scholarship Banner */}
       {showOffer && (
-        <div className="pt-22 px-6 md:px-12 max-w-7xl mx-auto">
+        <div className={`${activeLiveClasses.length > 0 ? "pt-3" : "pt-22"} px-6 md:px-12 max-w-7xl mx-auto`}>
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-blue-600/10 via-indigo-600/10 to-emerald-500/10 dark:from-blue-500/15 dark:via-indigo-500/15 dark:to-emerald-500/15 border border-blue-200/70 dark:border-blue-500/30">
             <div className="flex flex-wrap items-center gap-2.5 text-xs md:text-sm font-semibold text-gray-800 dark:text-slate-200">
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold uppercase tracking-wider">

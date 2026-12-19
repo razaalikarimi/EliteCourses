@@ -1,12 +1,44 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useSelector } from "react-redux";
 import { useNavigate } from 'react-router-dom';
-import { FaPlus, FaGraduationCap, FaUsers, FaWallet } from "react-icons/fa";
+import axios from 'axios';
+import { toast } from 'react-toastify';
+import { FaPlus, FaGraduationCap, FaUsers, FaWallet, FaVideo } from "react-icons/fa";
 import AppShell from '../../components/AppShell';
+import { serverUrl } from '../../App';
 
 function Dashboard() {
   const navigate = useNavigate()
   const { creatorCourseData } = useSelector((state) => state.course);
+  const [showLiveModal, setShowLiveModal] = useState(false);
+  const [liveCourseId, setLiveCourseId] = useState('');
+  const [liveTitle, setLiveTitle] = useState('');
+  const [startingLive, setStartingLive] = useState(false);
+
+  const handleStartLive = async (e) => {
+    e.preventDefault();
+    const chosenCourseId = liveCourseId || creatorCourseData?.[0]?._id;
+    if (!chosenCourseId || !liveTitle.trim()) {
+      return toast.error("Please select a course and enter a live session title");
+    }
+    setStartingLive(true);
+    try {
+      const res = await axios.post(
+        `${serverUrl}/api/live/start`,
+        { courseId: chosenCourseId, title: liveTitle.trim() },
+        { withCredentials: true }
+      );
+      const roomId = res.data?.liveClass?.roomId;
+      toast.success("You are LIVE! Students have been notified.");
+      setShowLiveModal(false);
+      setLiveTitle('');
+      navigate(`/live/${roomId}`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to start live class");
+    } finally {
+      setStartingLive(false);
+    }
+  };
 
   const totalEarnings = creatorCourseData?.reduce((sum, course) => {
     const studentCount = course.enrolledStudents?.length || 0;
@@ -25,13 +57,95 @@ function Dashboard() {
             <h1 className="text-2xl font-bold text-slate-800">Educator Dashboard</h1>
             <p className="text-slate-500 text-xs mt-1">Manage your courses, track earnings, and review student enrollments.</p>
           </div>
-          <button 
-            onClick={() => navigate("/createcourses")}
-            className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs shadow-md shadow-indigo-100 transition-all"
-          >
-            <FaPlus className="text-[10px]" /> Create New Course
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => {
+                if (!creatorCourseData?.length) {
+                  return toast.info("Create a course first before going live.");
+                }
+                setLiveCourseId(creatorCourseData[0]._id);
+                setShowLiveModal(true);
+              }}
+              className="flex items-center gap-2 px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold text-xs shadow-md transition-all cursor-pointer"
+            >
+              <FaVideo className="text-[11px]" /> Go Live Now
+            </button>
+            <button 
+              onClick={() => navigate("/createcourses")}
+              className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs shadow-md shadow-indigo-100 transition-all cursor-pointer"
+            >
+              <FaPlus className="text-[10px]" /> Create New Course
+            </button>
+          </div>
         </div>
+
+        {/* Go Live Modal */}
+        {showLiveModal && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <form
+              onSubmit={handleStartLive}
+              className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
+                  Start a Live Class
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowLiveModal(false)}
+                  className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <p className="text-xs text-slate-500">
+                Students will receive an instant notification and can join your live classroom immediately.
+              </p>
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-600">Select Course</label>
+                <select
+                  value={liveCourseId}
+                  onChange={(e) => setLiveCourseId(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                >
+                  {creatorCourseData?.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-600">Session Title</label>
+                <input
+                  type="text"
+                  required
+                  value={liveTitle}
+                  onChange={(e) => setLiveTitle(e.target.value)}
+                  placeholder="e.g. Live React Hooks & Doubt Session"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowLiveModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={startingLive}
+                  className="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {startingLive ? "Starting..." : "Start Live & Notify Students"}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
 
         {/* Stats Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
