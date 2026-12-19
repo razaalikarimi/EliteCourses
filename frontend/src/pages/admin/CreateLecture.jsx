@@ -124,16 +124,27 @@ function CreateLecture() {
                       </div>
                       <div>
                         <p className="font-bold text-gray-900 text-sm">{lecture.lectureTitle}</p>
-                        <p className="text-xs text-gray-400 font-medium mt-0.5">
-                          {lecture.isPreviewFree ? '🔓 Free Preview' : '🔒 Enrolled Only'}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
+                          <span className="text-xs text-gray-400 font-medium">
+                            {lecture.isPreviewFree ? '🔓 Free Preview' : '🔒 Enrolled Only'}
+                          </span>
+                          {lecture.notesUrl ? (
+                            <span className="text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+                              📄 Notes: {lecture.notesName || 'Uploaded'}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-semibold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">
+                              No Notes Yet
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                     <button
                       onClick={() => navigate(`/editlecture/${courseId}/${lecture._id}`)}
-                      className="flex items-center gap-2 px-4 py-2 bg-gray-50 hover:bg-blue-50 hover:text-blue-600 text-gray-500 rounded-xl text-xs font-bold transition-all opacity-0 group-hover:opacity-100"
+                      className="flex items-center gap-2 px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-xl text-xs font-bold transition-all cursor-pointer"
                     >
-                      <FaEdit size={12} /> Edit
+                      <FaEdit size={12} /> {lecture.notesUrl ? 'Edit / Notes' : '+ Add Notes'}
                     </button>
                   </div>
                 ))}

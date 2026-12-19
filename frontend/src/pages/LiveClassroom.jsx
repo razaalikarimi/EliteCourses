@@ -83,6 +83,8 @@ function LiveClassroom() {
   const [recordedBlob, setRecordedBlob] = useState(null);
   const [recordedPreviewUrl, setRecordedPreviewUrl] = useState("");
   const [lectureTitle, setLectureTitle] = useState("");
+  const [lectureDescription, setLectureDescription] = useState("");
+  const [notesFile, setNotesFile] = useState(null);
   const [isPreviewFree, setIsPreviewFree] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -632,12 +634,34 @@ function LiveClassroom() {
         ? rawUrl.replace("/video/upload/", "/video/upload/f_mp4/")
         : rawUrl;
 
+      // 2b. Optionally upload lecture notes (PDF/DOC/PPT) directly to Cloudinary
+      let uploadedNotesUrl = "";
+      let uploadedNotesName = "";
+      if (notesFile) {
+        const notesForm = new FormData();
+        notesForm.append("file", notesFile, notesFile.name);
+        notesForm.append("api_key", apiKey);
+        notesForm.append("timestamp", String(timestamp));
+        notesForm.append("signature", signature);
+        notesForm.append("folder", folder);
+
+        const notesCloudRes = await axios.post(
+          `https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`,
+          notesForm
+        );
+        uploadedNotesUrl = notesCloudRes.data?.secure_url || "";
+        uploadedNotesName = notesFile.name;
+      }
+
       // 3. Save lecture in MongoDB
       await axios.post(
         `${serverUrl}/api/live/publish/${roomId}`,
         {
           videoUrl: uploadedUrl,
           lectureTitle: lectureTitle.trim() || `[Recorded Live] ${session.title}`,
+          description: lectureDescription.trim(),
+          notesUrl: uploadedNotesUrl,
+          notesName: uploadedNotesName,
           isPreviewFree,
         },
         { withCredentials: true }
@@ -660,6 +684,8 @@ function LiveClassroom() {
       }
       setRecordedBlob(null);
       setRecordedPreviewUrl("");
+      setNotesFile(null);
+      setLectureDescription("");
       setUploadProgress(0);
       setPublishedSuccess(true);
       toast.success("Recording published to course curriculum!");
@@ -1167,6 +1193,36 @@ function LiveClassroom() {
                       accept="video/*"
                       onChange={handleFileSelect}
                       className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-gray-600">
+                      Upload Lecture Notes PDF / DOC / PPT (Optional)
+                    </label>
+                    <input
+                      type="file"
+                      accept=".pdf,.doc,.docx,.ppt,.pptx,.txt"
+                      onChange={(e) => setNotesFile(e.target.files?.[0] || null)}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs"
+                    />
+                    {notesFile && (
+                      <p className="text-[11px] text-emerald-600 font-semibold">
+                        Selected: {notesFile.name}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-gray-600">
+                      Lecture Summary / Key Notes (Optional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={lectureDescription}
+                      onChange={(e) => setLectureDescription(e.target.value)}
+                      placeholder="Write key topics or instructions for students..."
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs resize-y"
                     />
                   </div>
 

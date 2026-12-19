@@ -17,6 +17,14 @@ liveRouter.get("/upload-signature", isAuth, getLiveUploadSignature);
 liveRouter.get("/room/:roomId", isAuth, getLiveClassByRoom);
 liveRouter.post("/start", isAuth, startLiveClass);
 liveRouter.post("/end/:roomId", isAuth, endLiveClass);
-liveRouter.post("/publish/:roomId", isAuth, upload.single("video"), publishLiveRecording);
+liveRouter.post(
+  "/publish/:roomId",
+  isAuth,
+  upload.fields([
+    { name: "video", maxCount: 1 },
+    { name: "notesFile", maxCount: 1 },
+  ]),
+  publishLiveRecording
+);
 
 export default liveRouter;

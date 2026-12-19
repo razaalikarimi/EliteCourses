@@ -236,7 +236,14 @@ export const getLiveUploadSignature = async (req, res) => {
 export const publishLiveRecording = async (req, res) => {
   try {
     const { roomId } = req.params;
-    const { lectureTitle, isPreviewFree, videoUrl: directVideoUrl } = req.body;
+    const {
+      lectureTitle,
+      isPreviewFree,
+      videoUrl: directVideoUrl,
+      notesUrl: directNotesUrl,
+      notesName: directNotesName,
+      description,
+    } = req.body;
 
     const liveClass = await LiveClass.findOne({ roomId });
     if (!liveClass) {
@@ -247,22 +254,38 @@ export const publishLiveRecording = async (req, res) => {
       return res.status(403).json({ message: "Only the host educator can publish the recording" });
     }
 
+    const uploadedVideoFile = req.files?.video?.[0] || req.file;
+    const uploadedNotesFile = req.files?.notesFile?.[0];
+
     let videoUrl = directVideoUrl?.trim() || "";
     if (!videoUrl) {
-      if (!req.file) {
+      if (!uploadedVideoFile) {
         return res.status(400).json({ message: "Recording video file or URL is required" });
       }
-      videoUrl = await uploadOnCloudinary(req.file.path);
+      videoUrl = await uploadOnCloudinary(uploadedVideoFile.path);
     }
 
     if (!videoUrl) {
       return res.status(500).json({ message: "Failed to upload recording to Cloudinary" });
     }
 
+    let notesUrl = directNotesUrl?.trim() || "";
+    let notesName = directNotesName?.trim() || "";
+    if (uploadedNotesFile) {
+      const cloudNotesUrl = await uploadOnCloudinary(uploadedNotesFile.path);
+      if (cloudNotesUrl) {
+        notesUrl = cloudNotesUrl;
+        notesName = uploadedNotesFile.originalname || notesName || "Lecture Notes";
+      }
+    }
+
     const finalTitle = lectureTitle?.trim() || `[Recorded Live] ${liveClass.title}`;
     const lecture = await Lecture.create({
       lectureTitle: finalTitle,
       videoUrl,
+      notesUrl,
+      notesName,
+      description: description?.trim() || "",
       isPreviewFree: isPreviewFree === "true" || isPreviewFree === true,
     });
 
