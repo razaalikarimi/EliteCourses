@@ -12,6 +12,7 @@ const useCurrentUser = () => {
       try {
         const result = await axios.get(serverUrl + "/api/user/currentuser", {
           withCredentials: true,
+          timeout: 8000,
         });
 
         // BUG 3 FIX: Backend now always returns { user }, read consistently
