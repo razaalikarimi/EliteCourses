@@ -119,52 +119,55 @@ export const googleSignup = async (req,res) => {
     
 }
 
-export const sendOtp = async (req,res) => {
+export const sendOtp = async (req, res) => {
     try {
-        const {email} = req.body
-        const user = await User.findOne({email})
-        if(!user){
-            return res.status(404).json({message:"User not found"})
+        const email = req.body.email?.trim().toLowerCase();
+        if (!email) {
+            return res.status(400).json({ message: "Email is required" });
         }
-        const otp = Math.floor(1000 + Math.random() * 9000).toString()
-
-        user.resetOtp=otp,
-        user.otpExpires=Date.now() + 5*60*1000,
-        user.isOtpVerified= false 
-
-        await user.save()
-        await sendMail(email,otp)
-        return res.status(200).json({message:"Email Successfully send"})
-    } catch (error) {
-
-        return res.status(500).json({message:`send otp error ${error}`})
-        
-    }
-}
-
-export const verifyOtp = async (req,res) => {
-    try {
-        const {email,otp} = req.body
-        const user = await User.findOne({email})
-        if(!user || user.resetOtp!=otp || user.otpExpires<Date.now() ){
-            return res.status(400).json({message:"Invalid OTP"})
+        const user = await User.findOne({ email });
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
         }
-        user.isOtpVerified=true
-        user.resetOtp=undefined
-        user.otpExpires=undefined
-        await user.save()
-        return res.status(200).json({message:"OTP varified "})
+        const otp = Math.floor(1000 + Math.random() * 9000).toString();
 
+        user.resetOtp = otp;
+        user.otpExpires = Date.now() + 5 * 60 * 1000;
+        user.isOtpVerified = false;
 
+        await user.save();
+        await sendMail(email, otp);
+        return res.status(200).json({ message: "OTP sent to your email" });
     } catch (error) {
-         return res.status(500).json({message:`Varify otp error ${error}`})
+        console.error("sendOtp error:", error);
+        return res.status(500).json({ message: `Send OTP error: ${error.message || error}` });
     }
-}
+};
 
-export const resetPassword = async (req,res) => {
+export const verifyOtp = async (req, res) => {
     try {
-        const {email ,password } =  req.body
-         const user = await User.findOne({email})
+        const email = req.body.email?.trim().toLowerCase();
+        const otp = req.body.otp?.toString().trim();
+        const user = await User.findOne({ email });
+        if (!user || !user.resetOtp || user.resetOtp !== otp || user.otpExpires < Date.now()) {
+            return res.status(400).json({ message: "Invalid or expired OTP" });
+        }
+        user.isOtpVerified = true;
+        user.resetOtp = undefined;
+        user.otpExpires = undefined;
+        await user.save();
+        return res.status(200).json({ message: "OTP verified" });
+    } catch (error) {
+        console.error("verifyOtp error:", error);
+        return res.status(500).json({ message: `Verify OTP error: ${error.message || error}` });
+    }
+};
+
+export const resetPassword = async (req, res) => {
+    try {
+        const email = req.body.email?.trim().toLowerCase();
+        const { password } = req.body;
+        const user = await User.findOne({ email });
         if(!user || !user.isOtpVerified ){
             return res.status(404).json({message:"OTP verification required"})
         }
