@@ -199,20 +199,36 @@ export const editLecture = async (req, res) => {
     if (!(await requireEducator(req.userId, res))) return;
 
     const { lectureId } = req.params;
-    const { isPreviewFree, lectureTitle } = req.body;
+    const { isPreviewFree, lectureTitle, description } = req.body;
     const lecture = await Lecture.findById(lectureId);
     if (!lecture) {
       return res.status(404).json({ message: "Lecture not found" });
     }
-    let videoUrl;
-    if (req.file) {
-      videoUrl = await uploadOnCloudinary(req.file.path);
-      lecture.videoUrl = videoUrl;
+
+    const uploadedVideo = req.files?.videoUrl?.[0] || (req.file?.fieldname === "videoUrl" ? req.file : null);
+    if (uploadedVideo) {
+      const videoUrl = await uploadOnCloudinary(uploadedVideo.path);
+      if (videoUrl) lecture.videoUrl = videoUrl;
     }
+
+    const uploadedNotes = req.files?.notesFile?.[0];
+    if (uploadedNotes) {
+      const notesUrl = await uploadOnCloudinary(uploadedNotes.path);
+      if (notesUrl) {
+        lecture.notesUrl = notesUrl;
+        lecture.notesName = uploadedNotes.originalname;
+      }
+    }
+
     if (lectureTitle) {
       lecture.lectureTitle = lectureTitle;
     }
-    lecture.isPreviewFree = isPreviewFree;
+    if (description !== undefined) {
+      lecture.description = description;
+    }
+    if (isPreviewFree !== undefined) {
+      lecture.isPreviewFree = isPreviewFree === "true" || isPreviewFree === true;
+    }
 
     await lecture.save();
     return res.status(200).json(lecture);

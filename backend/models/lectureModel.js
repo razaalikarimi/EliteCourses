@@ -8,6 +8,18 @@ const lectureSchema = new mongoose.Schema({
     videoUrl:{
         type:String
     },
+    notesUrl:{
+        type:String,
+        default:""
+    },
+    notesName:{
+        type:String,
+        default:""
+    },
+    description:{
+        type:String,
+        default:""
+    },
     isPreviewFree:{
         type:Boolean
     },

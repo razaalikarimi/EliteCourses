@@ -23,7 +23,9 @@ function EditLecture() {
   // BUG-01 FIX: Safe optional chaining — won't crash if selectedLecture is undefined
   const selectedLecture = lectureData.find(lecture => lecture._id === lectureId)
   const [videoFile, setVideoFile] = useState(null)
+  const [notesFile, setNotesFile] = useState(null)
   const [lectureTitle, setLectureTitle] = useState(selectedLecture?.lectureTitle || '')
+  const [description, setDescription] = useState(selectedLecture?.description || '')
   const [isPreviewFree, setIsPreviewFree] = useState(selectedLecture?.isPreviewFree || false)
 
   // BUG-01 FIX: Guard if lecture not found in Redux (direct URL visit / hard refresh)
@@ -51,9 +53,13 @@ function EditLecture() {
     // BUG-03 FIX: FormData created INSIDE function so it captures current state values
     const formData = new FormData()
     formData.append('lectureTitle', lectureTitle)
+    formData.append('description', description)
     formData.append('isPreviewFree', isPreviewFree)
     if (videoFile) {
       formData.append('videoUrl', videoFile)
+    }
+    if (notesFile) {
+      formData.append('notesFile', notesFile)
     }
 
     try {
@@ -145,6 +151,53 @@ function EditLecture() {
               </label>
               {selectedLecture?.videoUrl && !videoFile && (
                 <p className="text-xs text-gray-400 ml-1">Current video will be kept if no new file is selected.</p>
+              )}
+            </div>
+
+            {/* Lecture Description / Summary */}
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-widest text-gray-500 mb-2">
+                Lecture Summary / Key Notes
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Write a brief summary, key formulas, or instructions for students..."
+                className="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition resize-y"
+                onChange={(e) => setDescription(e.target.value)}
+                value={description}
+              />
+            </div>
+
+            {/* Notes File Upload */}
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-widest text-gray-500 mb-2">
+                Upload Lecture Notes (PDF, DOC, PPT)
+              </label>
+              {selectedLecture?.notesUrl && (
+                <div className="mb-2 flex items-center justify-between gap-2 p-2.5 bg-blue-50 border border-blue-100 rounded-xl text-xs">
+                  <span className="font-semibold text-blue-700 truncate">
+                    Current Notes: {selectedLecture.notesName || 'Lecture Notes'}
+                  </span>
+                  <a
+                    href={selectedLecture.notesUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 font-bold hover:underline shrink-0"
+                  >
+                    View ↗
+                  </a>
+                </div>
+              )}
+              <input
+                type="file"
+                accept=".pdf,.doc,.docx,.ppt,.pptx,.txt"
+                className="w-full border border-gray-200 rounded-xl p-2 text-sm text-gray-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
+                onChange={(e) => setNotesFile(e.target.files[0])}
+              />
+              {notesFile && (
+                <p className="text-xs text-emerald-600 font-semibold mt-1">
+                  Selected: {notesFile.name}
+                </p>
               )}
             </div>
 

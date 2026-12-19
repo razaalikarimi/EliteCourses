@@ -292,6 +292,22 @@ function ViewLecture() {
               This lecture is part of the <span className="text-blue-600 font-bold">{course?.category}</span> track.{' '}
               {selectedLecture?.description || "In this session, we'll go through the core concepts of this topic."}
             </p>
+            {selectedLecture?.notesUrl && (
+              <div className="mt-4 pt-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs font-semibold text-gray-500">
+                  Teacher Notes: <span className="text-gray-900 font-bold">{selectedLecture.notesName || 'Lecture Notes'}</span>
+                </div>
+                <a
+                  href={selectedLecture.notesUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-sm"
+                >
+                  📄 Download Lecture Notes
+                </a>
+              </div>
+            )}
           </div>
 
           {/* Lecture Personal Notes */}
@@ -388,6 +404,9 @@ function ViewLecture() {
                         <div className="flex items-center gap-2 mt-1">
                           <FaPlayCircle size={10} className="text-gray-400" />
                           <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Video</span>
+                          {lecture.notesUrl && (
+                            <span className="text-[10px] text-blue-600 font-bold uppercase tracking-widest">• Notes</span>
+                          )}
                         </div>
                       </div>
                     </div>
