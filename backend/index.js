@@ -199,6 +199,12 @@ const io = new Server(server, {
 app.set("io", io);
 
 io.on("connection", (socket) => {
+  socket.on("register-user", (userId) => {
+    if (userId) {
+      socket.join(`user:${userId}`);
+    }
+  });
+
   const emitRoomCount = (roomId) => {
     const count = io.sockets.adapter.rooms.get(roomId)?.size || 0;
     io.to(roomId).emit("room-participants", { roomId, count });

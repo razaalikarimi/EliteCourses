@@ -20,36 +20,33 @@ function ViewLecture() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // First try to find in Redux (already loaded — instant)
+    // Show Redux data immediately if available, then always refresh lectures from API
     const fromRedux = courseData?.find((c) => c._id === courseId);
     if (fromRedux) {
       setCourse(fromRedux);
       setLoading(false);
-      return;
     }
 
-    // Fallback: fetch from API if Redux is empty (hard refresh / direct URL)
-    const fetchCourse = async () => {
+    const fetchFreshCourse = async () => {
       try {
-        const result = await axios.get(
-          `${serverUrl}/api/course/getcourse/${courseId}`,
-          { withCredentials: true }
-        );
-        // Also fetch lectures to populate them
         const lectureResult = await axios.get(
           `${serverUrl}/api/course/getcourselecture/${courseId}`,
           { withCredentials: true }
         );
-        setCourse({ ...result.data, lectures: lectureResult.data.lectures });
+        if (lectureResult.data) {
+          setCourse(lectureResult.data);
+        }
       } catch (error) {
-        console.error('Failed to load course:', error.message);
-        setCourse(null);
+        if (!fromRedux) {
+          console.error('Failed to load course:', error.message);
+          setCourse(null);
+        }
       } finally {
         setLoading(false);
       }
     };
 
-    fetchCourse();
+    fetchFreshCourse();
   }, [courseId, courseData]);
 
   const [selectedLecture, setSelectedLecture] = useState(null);

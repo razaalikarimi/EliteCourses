@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useSelector } from "react-redux";
+import { useSelector, useDispatch } from "react-redux";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { FaArrowLeftLong } from "react-icons/fa6";
@@ -19,6 +19,19 @@ import {
 import Nav from "../components/Nav";
 import { serverUrl } from "../App";
 import { useLive } from "../context/LiveContext";
+import { setCourseData, setCreatorCourseData } from "../redux/courseSlice";
+
+// Isolated timer so the parent LiveClassroom doesn't re-render every second
+const RecordTimer = () => {
+  const [secs, setSecs] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setSecs((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const m = String(Math.floor(secs / 60)).padStart(2, "0");
+  const s = String(secs % 60).padStart(2, "0");
+  return <span>{m}:{s}</span>;
+};
 
 const ICE_SERVERS = {
   iceServers: [
@@ -30,6 +43,7 @@ const ICE_SERVERS = {
 function LiveClassroom() {
   const { roomId } = useParams();
   const navigate = useNavigate();
+  const dispatch = useDispatch();
   const { userData } = useSelector((state) => state.user);
   const { socket } = useLive();
 
@@ -61,7 +75,6 @@ function LiveClassroom() {
 
   // Recording & Publish-to-Course state
   const [isRecording, setIsRecording] = useState(false);
-  const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordedBlob, setRecordedBlob] = useState(null);
   const [recordedPreviewUrl, setRecordedPreviewUrl] = useState("");
   const [lectureTitle, setLectureTitle] = useState("");
@@ -71,7 +84,7 @@ function LiveClassroom() {
 
   const mediaRecorderRef = useRef(null);
   const recordedChunksRef = useRef([]);
-  const recordTimerRef = useRef(null);
+  const recordDisplayStreamRef = useRef(null);
 
   const isHost = Boolean(
     userData?._id && session?.educatorId && userData._id === session.educatorId
@@ -120,7 +133,7 @@ function LiveClassroom() {
     if (!isHost || !session?.isLive || localStreamRef.current) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 24, max: 24 } },
         audio: true,
       });
       localStreamRef.current = stream;
@@ -143,7 +156,9 @@ function LiveClassroom() {
   // Cleanup all media & peer connections on unmount
   useEffect(() => {
     return () => {
-      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      if (recordDisplayStreamRef.current) {
+        recordDisplayStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((t) => t.stop());
       }
@@ -399,18 +414,32 @@ function LiveClassroom() {
     }
   };
 
-  // One-click Recording directly from Host's active live stream (fallback to getDisplayMedia)
+  // Record full tab/screen with audio so camera<->screen-share switches never cut the recording
   const handleStartRecording = async () => {
     try {
-      const streamToRecord =
-        localStreamRef.current ||
-        (await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }));
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 24, max: 24 } },
+        audio: true,
+      });
+      recordDisplayStreamRef.current = displayStream;
+
+      // Mix host mic audio if displayStream has no audio track
+      let streamToRecord = displayStream;
+      if (displayStream.getAudioTracks().length === 0 && localStreamRef.current?.getAudioTracks().length > 0) {
+        streamToRecord = new MediaStream([
+          ...displayStream.getVideoTracks(),
+          ...localStreamRef.current.getAudioTracks(),
+        ]);
+      }
 
       recordedChunksRef.current = [];
-      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
-        ? "video/webm;codecs=vp9"
+      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")
+        ? "video/webm;codecs=vp8,opus"
         : "video/webm";
-      const recorder = new MediaRecorder(streamToRecord, { mimeType });
+      const recorder = new MediaRecorder(streamToRecord, {
+        mimeType,
+        videoBitsPerSecond: 900000,
+      });
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (e) => {
@@ -422,17 +451,22 @@ function LiveClassroom() {
         setRecordedBlob(blob);
         setRecordedPreviewUrl(URL.createObjectURL(blob));
         setIsRecording(false);
-        if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+        if (recordDisplayStreamRef.current) {
+          recordDisplayStreamRef.current.getTracks().forEach((t) => t.stop());
+          recordDisplayStreamRef.current = null;
+        }
         toast.success("Recording saved! Ready to publish to the course.");
       };
 
-      recorder.start(1000);
+      displayStream.getVideoTracks()[0].onended = () => {
+        if (recorder.state !== "inactive") recorder.stop();
+      };
+
+      recorder.start(5000);
       setIsRecording(true);
-      setRecordSeconds(0);
-      recordTimerRef.current = setInterval(() => setRecordSeconds((s) => s + 1), 1000);
       toast.success("Recording started!");
     } catch {
-      toast.error("Could not start recording.");
+      toast.error("Recording cancelled or permission denied.");
     }
   };
 
@@ -487,6 +521,18 @@ function LiveClassroom() {
         timeout: 180000,
       });
 
+      // Refresh Redux courses so the new lecture immediately shows in course pages
+      try {
+        const [pubRes, creatorRes] = await Promise.all([
+          axios.get(`${serverUrl}/api/course/getpublishedcoures`),
+          axios.get(`${serverUrl}/api/course/getcreator`, { withCredentials: true }),
+        ]);
+        if (Array.isArray(pubRes.data)) dispatch(setCourseData(pubRes.data));
+        if (Array.isArray(creatorRes.data)) dispatch(setCreatorCourseData(creatorRes.data));
+      } catch {
+        // non-fatal
+      }
+
       setPublishedSuccess(true);
       toast.success("Recording published to course curriculum!");
     } catch (err) {
@@ -494,12 +540,6 @@ function LiveClassroom() {
     } finally {
       setPublishing(false);
     }
-  };
-
-  const formatDuration = (secs) => {
-    const m = String(Math.floor(secs / 60)).padStart(2, "0");
-    const s = String(secs % 60).padStart(2, "0");
-    return `${m}:${s}`;
   };
 
   if (loading) {
@@ -631,7 +671,7 @@ function LiveClassroom() {
                     className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-2 cursor-pointer animate-pulse"
                   >
                     <HiStop className="w-4 h-4" />
-                    Stop Recording ({formatDuration(recordSeconds)})
+                    Stop Recording (<RecordTimer />)
                   </button>
                 )}
 

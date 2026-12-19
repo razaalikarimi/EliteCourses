@@ -4,6 +4,18 @@ import Lecture from "../models/lectureModel.js";
 import User from "../models/userModel.js";
 import uploadOnCloudinary from "../configs/cloudinary.js";
 import nodemailer from "nodemailer";
+import jwt from "jsonwebtoken";
+
+const emitToCourseAudience = (io, educatorId, enrolledStudents = [], event, payload) => {
+  if (!io) return;
+  const targets = new Set([
+    educatorId?.toString(),
+    ...(enrolledStudents || []).map((id) => id.toString()),
+  ]);
+  targets.forEach((uid) => {
+    if (uid) io.to(`user:${uid}`).emit(event, payload);
+  });
+};
 
 const sendLiveAlertEmails = async (students, educatorName, courseTitle, sessionTitle) => {
   if (!process.env.EMAIL || !process.env.EMAIL_PASS || !students?.length) return;
@@ -71,9 +83,7 @@ export const startLiveClass = async (req, res) => {
     });
 
     const io = req.app.get("io");
-    if (io) {
-      io.emit("live-class-started", liveClass);
-    }
+    emitToCourseAudience(io, educatorId, course.enrolledStudents, "live-class-started", liveClass);
 
     // Fire-and-forget email notifications to enrolled students
     if (course.enrolledStudents?.length > 0) {
@@ -106,10 +116,12 @@ export const endLiveClass = async (req, res) => {
     liveClass.endedAt = new Date();
     await liveClass.save();
 
+    const course = await Course.findById(liveClass.courseId).select("enrolledStudents");
     const io = req.app.get("io");
-    if (io) {
-      io.emit("live-class-ended", { roomId, courseId: liveClass.courseId });
-    }
+    emitToCourseAudience(io, liveClass.educatorId, course?.enrolledStudents, "live-class-ended", {
+      roomId,
+      courseId: liveClass.courseId,
+    });
 
     return res.status(200).json({ message: "Live class ended", liveClass });
   } catch (error) {
@@ -120,7 +132,33 @@ export const endLiveClass = async (req, res) => {
 
 export const getActiveLiveClasses = async (req, res) => {
   try {
-    const liveClasses = await LiveClass.find({ isLive: true }).sort({ startedAt: -1 });
+    const token = req.cookies?.token;
+    if (!token) {
+      return res.status(200).json({ liveClasses: [] });
+    }
+
+    let userId;
+    try {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      userId = decoded?.userId;
+    } catch {
+      return res.status(200).json({ liveClasses: [] });
+    }
+
+    if (!userId) {
+      return res.status(200).json({ liveClasses: [] });
+    }
+
+    const userCourses = await Course.find({
+      $or: [{ creator: userId }, { enrolledStudents: userId }],
+    }).select("_id");
+    const allowedCourseIds = userCourses.map((c) => c._id);
+
+    const liveClasses = await LiveClass.find({
+      isLive: true,
+      $or: [{ educatorId: userId }, { courseId: { $in: allowedCourseIds } }],
+    }).sort({ startedAt: -1 });
+
     return res.status(200).json({ liveClasses });
   } catch (error) {
     console.error("getActiveLiveClasses error:", error);
@@ -195,13 +233,17 @@ export const publishLiveRecording = async (req, res) => {
     await liveClass.save();
 
     const io = req.app.get("io");
-    if (io) {
-      io.emit("live-recording-published", {
+    emitToCourseAudience(
+      io,
+      liveClass.educatorId,
+      course?.enrolledStudents,
+      "live-recording-published",
+      {
         courseId: liveClass.courseId,
         courseTitle: liveClass.courseTitle,
         lectureTitle: finalTitle,
-      });
-    }
+      }
+    );
 
     return res.status(201).json({
       message: "Recording uploaded and added to course curriculum!",

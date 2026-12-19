@@ -3,6 +3,7 @@ import { io } from "socket.io-client";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
+import { useSelector } from "react-redux";
 import { serverUrl } from "../App";
 
 const LiveContext = createContext({
@@ -19,37 +20,61 @@ export const LiveProvider = ({ children }) => {
   const [unreadCount, setUnreadCount] = useState(0);
   const socketRef = useRef(null);
   const navigate = useNavigate();
+  const { userData } = useSelector((state) => state.user);
 
+  // Fetch active live classes for the logged-in user (enrolled courses / host only)
   useEffect(() => {
-    // Load any currently active live classes on initial mount
+    if (!userData?._id) {
+      setActiveLiveClasses([]);
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
+
     const fetchActive = async () => {
       try {
-        const res = await axios.get(`${serverUrl}/api/live/active`, { timeout: 10000 });
+        const res = await axios.get(`${serverUrl}/api/live/active`, {
+          withCredentials: true,
+          timeout: 10000,
+        });
         const list = res.data?.liveClasses || [];
         setActiveLiveClasses(list);
-        if (list.length > 0) {
-          setNotifications(
-            list.map((lc) => ({
-              id: lc.roomId,
-              title: `${lc.educatorName} is LIVE`,
-              subtitle: `${lc.courseTitle}: ${lc.title}`,
-              roomId: lc.roomId,
-              createdAt: lc.startedAt,
-            }))
-          );
-          setUnreadCount(list.length);
-        }
+        setNotifications(
+          list.map((lc) => ({
+            id: lc.roomId,
+            title: `${lc.educatorName} is LIVE`,
+            subtitle: `${lc.courseTitle}: ${lc.title}`,
+            roomId: lc.roomId,
+            createdAt: lc.startedAt,
+          }))
+        );
+        setUnreadCount(list.length);
       } catch {
         // silent fail if backend is waking up
       }
     };
     fetchActive();
+  }, [userData?._id]);
 
+  // Register user in personal socket room when connected or user changes
+  useEffect(() => {
+    if (socketRef.current && userData?._id) {
+      socketRef.current.emit("register-user", userData._id);
+    }
+  }, [userData?._id]);
+
+  useEffect(() => {
     const socket = io(serverUrl, {
       withCredentials: true,
       transports: ["websocket", "polling"],
     });
     socketRef.current = socket;
+
+    socket.on("connect", () => {
+      if (userData?._id) {
+        socket.emit("register-user", userData._id);
+      }
+    });
 
     socket.on("live-class-started", (liveClass) => {
       if (!liveClass?.roomId) return;
