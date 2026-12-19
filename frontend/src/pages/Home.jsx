@@ -97,7 +97,7 @@ function Home() {
 
       {/* Trust & Stats Strip */}
       <section className="max-w-7xl mx-auto px-6 md:px-12 pb-10">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-gradient-to-r from-blue-50/70 via-indigo-50/60 to-emerald-50/60 border border-blue-100/80 rounded-2xl p-5 shadow-sm">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-gradient-to-r from-blue-50/70 via-indigo-50/60 to-emerald-50/60 dark:from-slate-800/90 dark:via-slate-800/80 dark:to-slate-900 border border-blue-100/80 dark:border-slate-700 rounded-2xl p-5 shadow-sm">
           {[
             { value: "10,000+", label: "Active Learners" },
             { value: "4.8 ★", label: "Average Rating" },

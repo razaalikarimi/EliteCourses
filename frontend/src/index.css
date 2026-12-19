@@ -50,6 +50,14 @@ html.dark .bg-slate-100\/90,
 html.dark .bg-gray-100 {
   background-color: #1e293b !important;
 }
+html.dark .bg-blue-50\/30,
+html.dark .bg-blue-50\/50,
+html.dark .bg-indigo-50 {
+  background-color: #1e293b !important;
+}
+html.dark .text-indigo-700 {
+  color: #a5b4fc !important;
+}
 html.dark .text-gray-900,
 html.dark .text-slate-900,
 html.dark .text-slate-800 {
