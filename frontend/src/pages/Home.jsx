@@ -111,7 +111,7 @@ function Home() {
             your own pace.
           </h1>
           <p className="text-lg text-gray-600 max-w-xl mx-auto md:mx-0">
-            This platform helps you watch video lectures, ask doubts to our AI Tutor 24/7, and track your study progress easily. No clutter, just learning.
+            Join HD live classes, watch recorded lectures with split-screen PDF notes & timestamp bookmarks, solve doubts 24/7 with AI Tutor, and earn verified certificates.
           </p>
           <div className="flex flex-wrap gap-3 justify-center md:justify-start pt-2">
             <button
@@ -162,7 +162,7 @@ function Home() {
               />
               <div className="hidden sm:flex items-center gap-1.5 bg-white/95 backdrop-blur-sm border border-emerald-100 shadow-sm rounded-full px-3 py-1 text-xs font-semibold text-emerald-700 absolute -bottom-3 right-4">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                Self-paced Courses
+                Live Classes + PDF Notes
               </div>
             </div>
           </div>
@@ -170,7 +170,7 @@ function Home() {
       </header>
 
       {/* Trust & Stats Strip */}
-      <section className="max-w-7xl mx-auto px-6 md:px-12 pb-10">
+      <section className="max-w-7xl mx-auto px-6 md:px-12 pb-6">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-gradient-to-r from-blue-50/70 via-indigo-50/60 to-emerald-50/60 dark:from-slate-800/90 dark:via-slate-800/80 dark:to-slate-900 border border-blue-100/80 dark:border-slate-700 rounded-2xl p-5 shadow-sm">
           {[
             { value: "10,000+", label: "Active Learners" },
@@ -183,6 +183,22 @@ function Home() {
               <p className="text-xs font-semibold text-gray-500 mt-0.5">{stat.label}</p>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* Hiring Partners Strip */}
+      <section className="max-w-7xl mx-auto px-6 md:px-12 pb-10">
+        <div className="flex flex-wrap items-center justify-center md:justify-between gap-4 px-6 py-4 rounded-2xl bg-gray-50/80 border border-gray-100">
+          <span className="text-[11px] font-bold uppercase tracking-widest text-gray-400">
+            Learners Placed At
+          </span>
+          <div className="flex flex-wrap items-center justify-center gap-6 md:gap-8 text-sm font-extrabold tracking-tight text-gray-400">
+            {["Google", "Microsoft", "Amazon", "Flipkart", "Razorpay", "Swiggy", "TCS"].map((brand) => (
+              <span key={brand} className="hover:text-blue-600 transition-colors select-none">
+                {brand}
+              </span>
+            ))}
+          </div>
         </div>
       </section>
 

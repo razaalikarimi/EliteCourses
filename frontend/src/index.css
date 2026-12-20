@@ -42,30 +42,71 @@ button {
 html.dark .bg-white,
 html.dark .bg-white\/95,
 html.dark .bg-white\/90,
-html.dark .bg-white\/80 {
+html.dark .bg-white\/80,
+html.dark .bg-white\/70,
+html.dark .bg-white\/60 {
   background-color: #161b22 !important;
 }
 html.dark .bg-gray-50,
-html.dark .bg-slate-50 {
+html.dark .bg-gray-50\/80,
+html.dark .bg-gray-50\/70,
+html.dark .bg-gray-50\/50,
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/20 {
   background-color: #0d1117 !important;
 }
 html.dark .bg-slate-100\/90,
 html.dark .bg-slate-100,
-html.dark .bg-gray-100 {
+html.dark .bg-gray-100,
+html.dark .bg-gray-200\/70 {
   background-color: #1f242d !important;
 }
+html.dark .bg-blue-50,
 html.dark .bg-blue-50\/30,
 html.dark .bg-blue-50\/50,
+html.dark .bg-blue-50\/70,
+html.dark .bg-blue-100,
 html.dark .bg-indigo-50,
 html.dark .bg-indigo-50\/50,
+html.dark .bg-violet-50,
+html.dark .bg-violet-50\/50,
 html.dark .bg-amber-50\/50,
 html.dark .bg-amber-50,
+html.dark .bg-amber-100,
 html.dark .bg-emerald-50,
+html.dark .bg-green-50,
+html.dark .bg-green-100,
+html.dark .bg-red-50,
+html.dark .bg-red-100,
 html.dark .bg-purple-50 {
   background-color: #1c2128 !important;
 }
+/* Override light-tint gradients (e.g. AI Tutor bubbles, hero cards, dashboard cards) */
+html.dark [class*="from-violet-50"],
+html.dark [class*="from-indigo-50"],
+html.dark [class*="from-blue-50"],
+html.dark [class*="from-emerald-50"],
+html.dark [class*="from-slate-50"],
+html.dark [class*="from-gray-50"] {
+  background-image: none !important;
+  background-color: #1c2128 !important;
+}
 html.dark .border-amber-100,
-html.dark .border-indigo-100 {
+html.dark .border-amber-200,
+html.dark .border-indigo-100,
+html.dark .border-indigo-200,
+html.dark .border-violet-100,
+html.dark .border-violet-200,
+html.dark .border-violet-300,
+html.dark .border-blue-100,
+html.dark .border-blue-100\/80,
+html.dark .border-blue-200,
+html.dark .border-emerald-100,
+html.dark .border-emerald-100\/80,
+html.dark .border-emerald-200,
+html.dark .border-green-200,
+html.dark .border-red-100 {
   border-color: #30363d !important;
 }
 html.dark .text-amber-900 {
@@ -77,8 +118,22 @@ html.dark .text-amber-700 {
 html.dark .text-indigo-900 {
   color: #c7d2fe !important;
 }
-html.dark .text-indigo-700 {
-  color: #a5b4fc !important;
+html.dark .text-indigo-700,
+html.dark .text-violet-700,
+html.dark .text-violet-600 {
+  color: #c4b5fd !important;
+}
+html.dark .text-blue-700,
+html.dark .text-blue-600 {
+  color: #60a5fa !important;
+}
+html.dark .text-emerald-700,
+html.dark .text-green-700 {
+  color: #34d399 !important;
+}
+html.dark .text-red-600,
+html.dark .text-red-700 {
+  color: #f87171 !important;
 }
 html.dark button.bg-gray-900,
 html.dark button.bg-slate-900 {
@@ -93,6 +148,7 @@ html.dark .shadow-gray-200 {
   --tw-shadow-color: rgba(37, 99, 235, 0.25) !important;
 }
 html.dark .text-gray-900,
+html.dark .text-gray-800,
 html.dark .text-slate-900,
 html.dark .text-slate-800 {
   color: #f0f6fc !important;
@@ -107,9 +163,12 @@ html.dark .text-slate-600,
 html.dark .text-slate-500 {
   color: #9ca3af !important;
 }
+html.dark .border-gray-50,
 html.dark .border-gray-100,
 html.dark .border-gray-200,
+html.dark .border-slate-50,
 html.dark .border-slate-100,
+html.dark .border-slate-100\/50,
 html.dark .border-slate-200,
 html.dark .border-slate-300\/80 {
   border-color: #2b313c !important;

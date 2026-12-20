@@ -4,10 +4,12 @@ import { useNavigate } from 'react-router-dom';
 import { FaArrowLeftLong } from "react-icons/fa6";
 import { FaPlayCircle } from "react-icons/fa";
 import Nav from '../components/Nav';
+import { useLive } from '../context/LiveContext';
 
 function EnrolledCourse() {
   const navigate = useNavigate()
   const { userData } = useSelector((state) => state.user);
+  const { activeLiveClasses } = useLive();
 
   if (!userData) return null;
 
@@ -51,11 +53,26 @@ function EnrolledCourse() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
-            {userData.enrolledCourses.map((course, index) => (
+            {userData.enrolledCourses.map((course, index) => {
+              const cid = course?._id || course;
+              const liveMatch = activeLiveClasses.find(
+                (lc) => String(lc.courseId?._id || lc.courseId) === String(cid)
+              );
+              const totalLectures = course?.lectures?.length || 0;
+              let completedCount = 0;
+              try {
+                const raw = localStorage.getItem(`elite_progress_${userData?._id || 'guest'}_${cid}`);
+                if (raw) completedCount = JSON.parse(raw).length || 0;
+              } catch {
+                completedCount = 0;
+              }
+              const pct = totalLectures > 0 ? Math.min(100, Math.round((completedCount / totalLectures) * 100)) : 0;
+
+              return (
               <div
-                key={course?._id || index}
-                className="group bg-white rounded-2xl overflow-hidden border border-gray-100 hover:border-blue-100 hover:shadow-xl hover:shadow-blue-50 transition-all cursor-pointer"
-                onClick={() => navigate(`/viewlecture/${course?._id || course}`)}
+                key={cid || index}
+                className="group bg-white rounded-2xl overflow-hidden border border-gray-100 hover:border-blue-100 hover:shadow-xl hover:shadow-blue-50 transition-all cursor-pointer flex flex-col"
+                onClick={() => navigate(`/viewlecture/${cid}`)}
               >
                 <div className="relative aspect-video overflow-hidden bg-gray-100 flex items-center justify-center">
                   {course?.thumbnail ? (
@@ -67,6 +84,19 @@ function EnrolledCourse() {
                   ) : (
                     <span className="text-4xl select-none">📘</span>
                   )}
+                  {liveMatch && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/live/${liveMatch.roomId}`);
+                      }}
+                      className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-600 hover:bg-red-700 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md cursor-pointer"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                      LIVE NOW • Join
+                    </button>
+                  )}
                   <div className="absolute inset-0 bg-black/20 group-hover:bg-black/40 transition-all flex items-center justify-center opacity-0 group-hover:opacity-100">
                     <div className="w-12 h-12 rounded-full bg-white text-blue-600 flex items-center justify-center shadow-xl">
                       <FaPlayCircle size={24} />
@@ -74,21 +104,37 @@ function EnrolledCourse() {
                   </div>
                 </div>
                 
-                <div className="p-6 space-y-4">
+                <div className="p-6 space-y-4 flex-1 flex flex-col">
                   <div className="space-y-1">
                     <span className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">{course?.category || 'Course'}</span>
                     <h2 className="text-lg font-bold text-gray-900 line-clamp-1 group-hover:text-blue-600 transition-colors">
                       {course?.title || 'Loading...'}
                     </h2>
                   </div>
+
+                  {totalLectures > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-gray-500">
+                        <span>{completedCount}/{totalLectures} lessons</span>
+                        <span className="text-blue-600">{pct}%</span>
+                      </div>
+                      <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-blue-600 rounded-full transition-all duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                   
-                  <div className="flex items-center justify-between pt-2 border-t border-gray-50">
+                  <div className="mt-auto flex items-center justify-between pt-2 border-t border-gray-50">
                     <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">{course?.level || 'Beginner'}</span>
-                    <span className="text-sm font-bold text-blue-600">Resume Class</span>
+                    <span className="text-sm font-bold text-blue-600">Continue Learning →</span>
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

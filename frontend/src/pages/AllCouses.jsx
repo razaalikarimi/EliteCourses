@@ -110,7 +110,20 @@ function AllCourses() {
               <span className="text-sm font-medium text-gray-500">{filterCourses.length} courses found</span>
             </div>
 
-            {filterCourses.length > 0 ? (
+            {courseData === undefined || (courseData.length === 0 && category.length === 0 && filterCourses.length === 0) ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <div key={n} className="bg-white rounded-2xl border border-gray-100 overflow-hidden animate-pulse">
+                    <div className="h-44 bg-gray-200" />
+                    <div className="p-5 space-y-3">
+                      <div className="h-4 w-24 bg-gray-200 rounded" />
+                      <div className="h-5 w-3/4 bg-gray-200 rounded" />
+                      <div className="h-4 w-1/2 bg-gray-100 rounded" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : filterCourses.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-6">
                 {filterCourses.map((item, index) => (
                   <Card 

@@ -1,7 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
-import { FaPlayCircle, FaCheckCircle, FaAward, FaClipboardCheck, FaExpandAlt, FaCompressAlt, FaStickyNote } from 'react-icons/fa';
+import {
+  FaPlayCircle,
+  FaCheckCircle,
+  FaAward,
+  FaClipboardCheck,
+  FaExpandAlt,
+  FaCompressAlt,
+  FaStickyNote,
+  FaPlay,
+  FaPause,
+  FaVolumeUp,
+  FaVolumeMute,
+  FaUndo,
+  FaRedo,
+  FaBookOpen,
+  FaSearch,
+  FaClock,
+} from 'react-icons/fa';
 import { FaArrowLeftLong } from "react-icons/fa6";
 import Nav from '../components/Nav';
 import axios from 'axios';
@@ -181,17 +198,126 @@ function ViewLecture() {
     }
   }, [course]);
 
-  // Loading state
+  // Custom video player state & helpers
+  const videoRef = useRef(null);
+  const playerContainerRef = useRef(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [isMuted, setIsMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [splitNotes, setSplitNotes] = useState(false);
+  const [curriculumQuery, setCurriculumQuery] = useState('');
+
+  const formatVideoTime = (sec) => {
+    if (!Number.isFinite(sec) || sec < 0) return '00:00';
+    const total = Math.floor(sec);
+    const hrs = Math.floor(total / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+  };
+
+  const togglePlayPause = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      v.play().catch(() => {});
+    } else {
+      v.pause();
+    }
+  };
+
+  const seekBy = (delta) => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + delta));
+  };
+
+  const handleSpeedChange = (rate) => {
+    setPlaybackRate(rate);
+    if (videoRef.current) videoRef.current.playbackRate = rate;
+  };
+
+  const toggleMute = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = !v.muted;
+    setIsMuted(v.muted);
+  };
+
+  const handleVolumeChange = (val) => {
+    const v = videoRef.current;
+    const num = Number(val);
+    setVolume(num);
+    if (v) {
+      v.volume = num;
+      v.muted = num === 0;
+      setIsMuted(num === 0);
+    }
+  };
+
+  const toggleFullscreen = () => {
+    const el = playerContainerRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    } else if (el.requestFullscreen) {
+      el.requestFullscreen().catch(() => {});
+    }
+  };
+
+  const handlePinTimestamp = () => {
+    const stamp = `[${formatVideoTime(currentTime)}] `;
+    const next = noteText ? `${noteText.trimEnd()}\n${stamp}` : stamp;
+    handleSaveNote(next);
+  };
+
+  const jumpToTimestamp = (label) => {
+    const parts = label.split(':').map(Number);
+    let secs = 0;
+    if (parts.length === 2) secs = parts[0] * 60 + parts[1];
+    else if (parts.length === 3) secs = parts[0] * 3600 + parts[1] * 60 + parts[2];
+    if (videoRef.current && Number.isFinite(secs)) {
+      videoRef.current.currentTime = secs;
+      videoRef.current.play().catch(() => {});
+    }
+  };
+
+  const savedTimestamps = Array.from(
+    new Set((noteText.match(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g) || []).map((m) => m.slice(1, -1)))
+  );
+
+  useEffect(() => {
+    setCurrentTime(0);
+    setDuration(0);
+    setIsPlaying(false);
+    if (!selectedLecture?.notesUrl) setSplitNotes(false);
+  }, [selectedLecture?._id]);
+
+  // Loading state (Skeleton Shimmer)
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex flex-col">
         <Nav />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-4 text-gray-400">
-            <div className="w-10 h-10 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
-            <p className="font-medium text-sm">Loading course...</p>
+        <main className="flex-1 max-w-7xl mx-auto w-full pt-32 pb-12 px-6 md:px-12 flex flex-col lg:flex-row gap-8 animate-pulse">
+          <div className="flex-1 space-y-6">
+            <div className="h-6 w-32 bg-gray-200 rounded-lg" />
+            <div className="h-9 w-2/3 bg-gray-200 rounded-xl" />
+            <div className="aspect-video w-full bg-gray-200 rounded-3xl" />
+            <div className="h-36 w-full bg-white rounded-2xl border border-gray-100" />
           </div>
-        </div>
+          <div className="lg:w-96 space-y-4">
+            <div className="h-96 bg-white rounded-2xl border border-gray-100 p-6 space-y-4">
+              <div className="h-6 w-40 bg-gray-200 rounded-lg" />
+              <div className="h-14 bg-gray-100 rounded-xl" />
+              <div className="h-14 bg-gray-100 rounded-xl" />
+              <div className="h-14 bg-gray-100 rounded-xl" />
+            </div>
+          </div>
+        </main>
       </div>
     );
   }
@@ -241,39 +367,198 @@ function ViewLecture() {
                 <span>{course?.level || 'All Levels'}</span>
               </div>
             </div>
-            <button
-              onClick={() => setTheaterMode((prev) => !prev)}
-              title={theaterMode ? 'Exit Theater Mode' : 'Theater Mode'}
-              className="hidden lg:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-gray-200 text-xs font-bold text-gray-600 hover:border-blue-300 hover:text-blue-600 shadow-xs transition-all cursor-pointer"
-            >
-              {theaterMode ? <FaCompressAlt size={12} /> : <FaExpandAlt size={12} />}
-              {theaterMode ? 'Default View' : 'Theater Mode'}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {selectedLecture?.notesUrl && isPdfNotes && (
+                <button
+                  onClick={() => {
+                    setSplitNotes((prev) => !prev);
+                    if (theaterMode) setTheaterMode(false);
+                  }}
+                  title="Read PDF notes side-by-side while watching"
+                  className={`hidden lg:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold shadow-xs transition-all cursor-pointer ${
+                    splitNotes
+                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                      : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-300 hover:text-indigo-600'
+                  }`}
+                >
+                  <FaBookOpen size={12} />
+                  {splitNotes ? 'Show Curriculum' : 'Split Notes'}
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  setTheaterMode((prev) => !prev);
+                  if (splitNotes) setSplitNotes(false);
+                }}
+                title={theaterMode ? 'Exit Theater Mode' : 'Theater Mode'}
+                className="hidden lg:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-gray-200 text-xs font-bold text-gray-600 hover:border-blue-300 hover:text-blue-600 shadow-xs transition-all cursor-pointer"
+              >
+                {theaterMode ? <FaCompressAlt size={12} /> : <FaExpandAlt size={12} />}
+                {theaterMode ? 'Default View' : 'Theater Mode'}
+              </button>
+            </div>
           </div>
 
           <div
-            className="aspect-video bg-black rounded-3xl overflow-hidden shadow-2xl shadow-blue-100/50 border border-gray-100 relative select-none"
+            ref={playerContainerRef}
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.code === 'Space') {
+                e.preventDefault();
+                togglePlayPause();
+              } else if (e.code === 'ArrowLeft') {
+                e.preventDefault();
+                seekBy(-10);
+              } else if (e.code === 'ArrowRight') {
+                e.preventDefault();
+                seekBy(10);
+              } else if (e.key?.toLowerCase() === 'f') {
+                e.preventDefault();
+                toggleFullscreen();
+              }
+            }}
+            className="aspect-video bg-black rounded-3xl overflow-hidden shadow-2xl shadow-blue-100/50 border border-gray-100 relative select-none group outline-none"
             onContextMenu={(e) => e.preventDefault()}
           >
             {selectedLecture?.videoUrl ? (
               <>
                 <video
+                  ref={videoRef}
                   key={selectedLecture._id}
                   src={selectedLecture.videoUrl}
-                  controls
                   autoPlay
+                  playsInline
                   controlsList="nodownload"
                   disablePictureInPicture
+                  onClick={togglePlayPause}
                   onContextMenu={(e) => e.preventDefault()}
-                  onEnded={() => markLectureComplete(selectedLecture._id)}
-                  className="w-full h-full object-cover"
+                  onPlay={() => setIsPlaying(true)}
+                  onPause={() => setIsPlaying(false)}
+                  onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                  onLoadedMetadata={(e) => {
+                    setDuration(e.currentTarget.duration || 0);
+                    e.currentTarget.playbackRate = playbackRate;
+                  }}
+                  onEnded={() => {
+                    setIsPlaying(false);
+                    markLectureComplete(selectedLecture._id);
+                  }}
+                  className="w-full h-full object-contain cursor-pointer bg-black"
                   crossOrigin="anonymous"
                 />
+
                 {userData?.email && (
                   <div className="pointer-events-none select-none absolute top-4 right-5 text-[11px] font-semibold text-white/25 tracking-wider">
                     {userData.email}
                   </div>
                 )}
+
+                {/* Center Play Overlay when paused */}
+                {!isPlaying && (
+                  <button
+                    type="button"
+                    onClick={togglePlayPause}
+                    aria-label="Play lecture"
+                    className="absolute inset-0 m-auto w-16 h-16 rounded-full bg-blue-600/90 hover:bg-blue-600 text-white flex items-center justify-center shadow-2xl transition-transform hover:scale-105 cursor-pointer"
+                  >
+                    <FaPlay size={22} className="ml-1" />
+                  </button>
+                )}
+
+                {/* Custom Branded Control Bar */}
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-4 pt-8 pb-3 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200 space-y-2">
+                  {/* Seek Bar */}
+                  <input
+                    type="range"
+                    min={0}
+                    max={duration || 0}
+                    step={0.1}
+                    value={currentTime}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setCurrentTime(val);
+                      if (videoRef.current) videoRef.current.currentTime = val;
+                    }}
+                    className="w-full h-1.5 accent-blue-500 cursor-pointer rounded-full"
+                  />
+
+                  <div className="flex items-center justify-between gap-2 text-white text-xs">
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={togglePlayPause}
+                        className="p-1.5 hover:text-blue-400 transition cursor-pointer"
+                        title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
+                      >
+                        {isPlaying ? <FaPause size={14} /> : <FaPlay size={14} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => seekBy(-10)}
+                        className="p-1.5 hover:text-blue-400 transition cursor-pointer flex items-center gap-1 text-[11px] font-bold"
+                        title="Rewind 10s (←)"
+                      >
+                        <FaUndo size={11} /> 10s
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => seekBy(10)}
+                        className="p-1.5 hover:text-blue-400 transition cursor-pointer flex items-center gap-1 text-[11px] font-bold"
+                        title="Forward 10s (→)"
+                      >
+                        10s <FaRedo size={11} />
+                      </button>
+                      <span className="font-mono text-[11px] text-gray-200">
+                        {formatVideoTime(currentTime)} / {formatVideoTime(duration)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      {/* Speed Selector */}
+                      <select
+                        value={playbackRate}
+                        onChange={(e) => handleSpeedChange(Number(e.target.value))}
+                        className="bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold rounded-lg px-2 py-1 outline-none cursor-pointer"
+                        title="Playback speed"
+                      >
+                        {[0.75, 1, 1.25, 1.5, 2].map((r) => (
+                          <option key={r} value={r} className="text-gray-900">
+                            {r}x
+                          </option>
+                        ))}
+                      </select>
+
+                      {/* Volume */}
+                      <div className="hidden sm:flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={toggleMute}
+                          className="p-1 hover:text-blue-400 transition cursor-pointer"
+                        >
+                          {isMuted || volume === 0 ? <FaVolumeMute size={14} /> : <FaVolumeUp size={14} />}
+                        </button>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={isMuted ? 0 : volume}
+                          onChange={(e) => handleVolumeChange(e.target.value)}
+                          className="w-16 h-1 accent-blue-500 cursor-pointer"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={toggleFullscreen}
+                        className="p-1.5 hover:text-blue-400 transition cursor-pointer"
+                        title="Fullscreen (F)"
+                      >
+                        <FaExpandAlt size={13} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </>
             ) : (
               <div className="flex flex-col items-center justify-center h-full gap-3 text-gray-400">
@@ -334,28 +619,87 @@ function ViewLecture() {
             )}
           </div>
 
-          {/* Lecture Personal Notes */}
+          {/* Lecture Personal Notes with Timestamp Bookmarks */}
           {selectedLecture?._id && (
             <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
                   <FaStickyNote className="text-amber-500" />
                   My Lecture Notes
                 </div>
-                <span className="text-[11px] font-medium text-gray-400">Auto-saved locally</span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handlePinTimestamp}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-bold transition cursor-pointer"
+                  >
+                    <FaClock size={10} /> Pin {formatVideoTime(currentTime)}
+                  </button>
+                  <span className="text-[11px] font-medium text-gray-400">Auto-saved locally</span>
+                </div>
               </div>
+              {savedTimestamps.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mr-1">
+                    Bookmarks:
+                  </span>
+                  {savedTimestamps.map((ts) => (
+                    <button
+                      key={ts}
+                      type="button"
+                      onClick={() => jumpToTimestamp(ts)}
+                      className="px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-mono font-bold transition cursor-pointer"
+                    >
+                      ▶ {ts}
+                    </button>
+                  ))}
+                </div>
+              )}
               <textarea
                 value={noteText}
                 onChange={(e) => handleSaveNote(e.target.value)}
-                placeholder="Write key takeaways or timestamps for this lecture..."
+                placeholder="Write key takeaways or click 'Pin' to save a clickable video timestamp..."
                 className="w-full h-24 resize-none rounded-xl border border-gray-200 bg-gray-50/70 p-3 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-blue-400 focus:bg-white transition-all"
               />
             </div>
           )}
         </div>
 
-        {/* Right - Curriculum */}
-        <div className={`${theaterMode ? 'w-full' : 'lg:w-96'} space-y-6`}>
+        {/* Right - Split Notes Reader OR Course Curriculum */}
+        <div className={`${theaterMode ? 'w-full' : splitNotes ? 'lg:w-[460px]' : 'lg:w-96'} space-y-6`}>
+          {splitNotes && lectureNotesViewUrl && isPdfNotes ? (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden sticky top-28 flex flex-col h-[78vh]">
+              <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-gray-900 truncate">
+                    {selectedLecture?.notesName || 'Lecture Notes'}
+                  </h3>
+                  <p className="text-[11px] text-gray-500">Side-by-side reader</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <a
+                    href={lectureNotesDownloadUrl}
+                    download={selectedLecture?.notesName || 'lecture-notes.pdf'}
+                    className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] font-bold hover:bg-blue-700"
+                  >
+                    Download
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setSplitNotes(false)}
+                    className="px-2.5 py-1.5 rounded-lg bg-gray-200 text-gray-700 text-[11px] font-bold hover:bg-gray-300 cursor-pointer"
+                  >
+                    Curriculum
+                  </button>
+                </div>
+              </div>
+              <iframe
+                src={lectureNotesViewUrl}
+                title="Split Lecture Notes"
+                className="w-full flex-1 border-0 bg-gray-100"
+              />
+            </div>
+          ) : (
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden sticky top-32">
             <div className="p-6 border-b border-gray-50 bg-gray-50/50 space-y-3">
               <div className="flex items-center justify-between">
@@ -395,6 +739,18 @@ function ViewLecture() {
                   Certificate
                 </button>
               </div>
+              {course?.lectures?.length > 3 && (
+                <div className="relative pt-1">
+                  <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs mt-0.5" />
+                  <input
+                    type="text"
+                    value={curriculumQuery}
+                    onChange={(e) => setCurriculumQuery(e.target.value)}
+                    placeholder="Search lessons..."
+                    className="w-full pl-8 pr-3 py-2 rounded-xl border border-gray-200 bg-white text-xs text-gray-700 placeholder-gray-400 outline-none focus:border-blue-400"
+                  />
+                </div>
+              )}
             </div>
             
             <div className="max-h-[60vh] overflow-y-auto">
@@ -403,7 +759,12 @@ function ViewLecture() {
                   No lectures available yet.
                 </div>
               ) : (
-                course?.lectures?.map((lecture, index) => (
+                course?.lectures
+                  ?.filter((lecture) =>
+                    !curriculumQuery.trim() ||
+                    lecture.lectureTitle?.toLowerCase().includes(curriculumQuery.trim().toLowerCase())
+                  )
+                  .map((lecture, index) => (
                   <button
                     key={lecture._id || index}
                     onClick={() => setSelectedLecture(lecture)}
@@ -442,6 +803,7 @@ function ViewLecture() {
               )}
             </div>
           </div>
+          )}
         </div>
       </main>
 

@@ -90,12 +90,20 @@ function Nav() {
             </>
           )}
           {userData && userData.role !== "educator" && (
-            <span 
-              className="text-gray-600 hover:text-blue-600 cursor-pointer font-medium"
-              onClick={() => navigate("/mydoubts")}
-            >
-              My Doubts
-            </span>
+            <>
+              <span 
+                className="text-gray-600 hover:text-blue-600 cursor-pointer font-medium"
+                onClick={() => navigate("/enrolledcourses")}
+              >
+                My Courses
+              </span>
+              <span 
+                className="text-gray-600 hover:text-blue-600 cursor-pointer font-medium"
+                onClick={() => navigate("/mydoubts")}
+              >
+                My Doubts
+              </span>
+            </>
           )}
         </div>
       </div>

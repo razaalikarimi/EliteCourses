@@ -102,7 +102,9 @@ The platform follows a standard **client-server architecture** with a REST API b
 - **Custom AI Keys** — Set up a personal OpenAI API key in your Profile settings to bypass platform rate limits and query constraints
 - **Google OAuth** — One-click sign up with Google via Firebase
 - **Secure Payments** — Buy courses with Razorpay (UPI, cards, net banking)
-- **Video Learning** — Smooth in-browser video player with Theater Mode and auto-saved personal Lecture Notes
+- **Video Learning & Protected Player** — Custom branded video player with `0.75x–2x` speed control, `-10s/+10s` skip, Theater Mode, download protection (`nodownload` + right-click block + user email watermark), and clickable timestamped bookmarks
+- **🔴 Live Interactive Classes** — Attend real-time WebRTC + Socket.io live sessions with enrolled-only access, instant notifications, live chat, Raise Hand, and automatic recording playback
+- **📄 Per-Lecture PDF Notes & Split Reader** — View teacher-uploaded PDF notes in an in-app modal or side-by-side Split Notes mode, or download them anytime via signed Cloudinary URLs
 - **Voice Input & Audio Playback** — Speak queries and doubts with Web Speech API, and listen to AI answers via Text-to-Speech
 - **Quizzes & Completion Certificates** — AI-generated 5-question course assessments with instant grading and printable/PDF completion certificates
 - **Light & Dark Mode** — Persistent theme toggle across the entire platform
@@ -110,7 +112,8 @@ The platform follows a standard **client-server architecture** with a REST API b
 - **Reviews & Ratings** — Leave feedback and star ratings for courses
 
 ### 🧑‍🏫 For Educators
-- **Course Builder** — Create multi-lecture courses with thumbnails
+- **Course & Lecture Builder** — Create multi-lecture courses with thumbnails, lecture summaries, and per-lecture PDF/DOC/PPT notes uploads
+- **🎥 Live Studio & Auto-Publish** — Go live with camera/mic/screen-share, mute/remove disruptive students, lock chat/hands, record sessions cleanly, and publish recordings + PDF notes directly to course curriculum
 - **Video Upload** — Upload lecture videos directly (stored on Cloudinary)
 - **Knowledge Ingestion (RAG)** — Ingest YouTube videos, notes, and documents to populate the AI Tutor's knowledge base
 - **Publish Control** — Draft → Ready → Published workflow
